@@ -67,7 +67,7 @@ function ricevi(t,o,vivo){
   if(!altri[d]||o.rev>altri[d].rev){altri[d]=o;disegna()}
  }
 }
-function aggiorna(){if(!(S.b>BUILD)||/INPUT/.test(document.activeElement?.tagName))return;
+function aggiorna(){if(!(S.b>BUILD)||S.phase==="vote"||/INPUT/.test(document.activeElement?.tagName))return;
  const u=LS.get("agg")||0;if(Date.now()-u<60000)return;LS.set("agg",Date.now());location.reload()}
 async function collega(){
  history.replaceState(null,"",location.pathname+location.search+ancora());LS.set("codice",codice);
@@ -107,6 +107,18 @@ const attivo=(i,k)=>!lungo()||!i||notiziaDi(i)===k;
 // nei trailer recitano tutti: con più giocatori si aggiungono personaggi e battute (campo "min" nei testi)
 const esiste=(x,n)=>!(x>n);
 const partiTrailer=(st,n)=>{const b=Math.min(...st.personaggi.map(p=>p.min||0));n=Math.max(n,b);return st.personaggi.map((p,i)=>({...p,i})).filter(p=>esiste(p.min,n))};
+// trailer a coppie: ogni gruppo ha il suo copione (cast: g = gruppo, i = personaggio). Se si è dispari un gruppo è da tre
+const filmato=t=>t.tipo==="trailer"||t.tipo==="coppie";
+const presenti=()=>{const t=giocatori(),q=t.filter(p=>silenzio(p.d)<=MUTO.estrazione);return q.length?q:t};
+const gruppi=n=>Math.max(1,n>>1);
+function pescaCoppie(n){const nuove=mescola(libere("coppie")),x=new Set(nuove),l=[...nuove,...mescola(C.storie.filter(s=>s.tipo==="coppie"&&!x.has(s)))].map(s=>s.id);
+ return Array.from({length:n},(_,i)=>l[i%l.length])}
+function castCoppie(gg,segs){
+ // se si può, nessuno ritrova chi aveva in coppia l'ultima volta
+ const ult=(S.hist||[]).findLast(h=>h.tipo==="coppie")?.cast||[],prima=new Set(ult.flatMap(a=>ult.filter(b=>b.g===a.g&&b.pid!==a.pid).map(b=>a.pid+b.pid)));
+ let meglio=null,min=1/0;for(let v=0;v<40&&min;v++){const f=mescola(gg),g=segs.map((_,k)=>f.slice(2*k,k===segs.length-1?undefined:2*k+2));
+  const rip=g.reduce((a,x)=>a+x.filter(p=>x.some(q=>prima.has(p.id+q.id))).length,0);if(rip<min){min=rip;meglio=g}}
+ return meglio.flatMap((x,g)=>partiTrailer(STORIE[segs[g]],x.length).map((p,j)=>{const q=x[j%x.length];return {g,i:p.i,r:p.nome,chi:p.chi||"",cat:PREMI[p.categoria]?p.categoria:"protagonista",pid:q.id,n:q.n}}))}
 function castTg(gg,n){
  const ultimo=(S.hist||[]).findLast(h=>h.tipo==="tg")?.cast[0]?.pid,mix=mescola(gg);
  const c0=mix.find(p=>p.id!==ultimo)||mix[0],posto=(p,r,cat,chi="")=>({r,chi,cat,pid:p.id,n:p.n});
@@ -121,12 +133,12 @@ function castTg(gg,n){
  }
  return o}
 function scegliCast(tipo,segs){
+ if(tipo==="coppie")return castCoppie(presenti(),segs);
  let parti=tipo==="tg"?Array(1+2*segs.length).fill(0):tipo==="trailer"?null:STORIE[segs[0]].personaggi;
  // va in onda chi ha giocato meno; a parità, chi non era in onda nel turno prima; poi decide il caso
  const pl=presenze(),prima=new Set(S.ult||[]),np=S.np||{};
  // chi non è collegato da un po' non viene estratto; rientra da solo quando torna
- const tutti=giocatori(),qui=tutti.filter(p=>silenzio(p.d)<=MUTO.estrazione);
- const fila=mescola(qui.length?qui:tutti).sort((a,b)=>pl[a.id]-pl[b.id]||prima.has(a.id)-prima.has(b.id));
+ const fila=mescola(presenti()).sort((a,b)=>pl[a.id]-pl[b.id]||prima.has(a.id)-prima.has(b.id));
  if(!parti)parti=partiTrailer(STORIE[segs[0]],fila.length);
  let scelti=fila.slice(0,parti.length);
  if(tipo==="tg")return castTg(scelti,segs.length);
@@ -142,7 +154,7 @@ function vai(tipo){
  if(!giocatori().length)return;
  const caso=!tipo;
  if(caso){let l=C.tipi.filter(disponibile);if(!l.length)l=C.tipi;const ult=S.turn?.tipo;if(l.length>1)l=l.filter(t=>t.id!==ult);tipo=mescola(l)[0].id}
- const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):[pesca(tipo)];
+ const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):tipo==="coppie"?pescaCoppie(gruppi(presenti().length)):[pesca(tipo)];
  const base=new Set(S.used||[]);if(segs.some(x=>base.has(x)))for(const s of C.storie)if(s.tipo===tipo)base.delete(s.id);
  segs.forEach(x=>base.add(x));LS.set("usate",[...base]);
  const cast=scegliCast(tipo,segs),played=presenze();
@@ -152,9 +164,9 @@ function vai(tipo){
 }
 function battute(){const t=S.turn,o=[];t.segs.forEach((id,k)=>{const s=STORIE[id];if(!s)return;for(const [r,x] of s.righe)o.push({k,r:lungo()&&r?r+2*k:r,x})});return o}
 // il copione intero di un trailer, con le indicazioni di scena, solo per i personaggi presenti
-function copione(){const t=S.turn,st=STORIE[t.segs[0]],n=Math.max(t.quanti||0,Math.min(...st.personaggi.map(p=>p.min||0))),o=[];
+function copione(g=0){const t=S.turn,st=STORIE[t.segs[g]],n=Math.max(t.tipo==="coppie"?new Set(t.cast.filter(c=>c.g===g).map(c=>c.pid)).size:t.quanti||0,Math.min(...st.personaggi.map(p=>p.min||0))),o=[];
  st.righe.forEach(([r,x,m],j)=>{for(const [q,y,mm] of st.regia||[])if(q===j&&esiste(mm,n))o.push({scena:y});
-  const c=t.cast.findIndex(c=>c.i===r);if(c>=0&&esiste(m,n))o.push({r:c,x})});return o}
+  const c=t.cast.findIndex(c=>c.i===r&&(c.g||0)===g);if(c>=0&&esiste(m,n))o.push({r:c,x})});return o}
 function punto(){let a={l:0,s:0};for(const d of docs())if(d.a&&d.a.t===S.turn.id&&d.a.s>a.s)a=d.a;return a}
 function muovi(da,passo){const p=punto();if(p.l!==da)return;io.a={t:S.turn.id,l:Math.max(0,Math.min(da+passo,battute().length)),s:p.s+1};salvaIo()}
 function prezzi(){const o={},ok=new Set(giocatori().map(p=>p.id));for(const d of docs())if(d.g?.t===S.turn.id)for(const [k,v] of Object.entries(d.g.v))if(ok.has(k)&&k!==S.turn.cast[0].pid)o[k]=+v;return o}
@@ -162,7 +174,7 @@ function classificaPrezzo(){const vero=STORIE[S.turn.segs[0]].prezzo;
  return Object.entries(prezzi()).map(([id,v])=>({id,v,over:v>vero})).sort((a,b)=>a.over-b.over||Math.abs(a.v-vero)-Math.abs(b.v-vero))}
 // chi fa lo stesso ruolo in più notizie si vota una volta sola
 const voci=()=>S.turn.cast.map((c,i)=>[c,i]).filter(([c,i])=>!lungo()||S.turn.cast.findIndex(x=>x.pid===c.pid&&x.r===c.r)===i);
-const dove=(c,i)=>lungo()&&i?S.turn.cast.flatMap((x,j)=>x.pid===c.pid&&x.r===c.r?[STORIE[S.turn.segs[notiziaDi(j)]]?.rubrica]:[]).join(", "):"";
+const dove=(c,i)=>c.g!=null?STORIE[S.turn.segs[c.g]].titolo:lungo()&&i?S.turn.cast.flatMap((x,j)=>x.pid===c.pid&&x.r===c.r?[STORIE[S.turn.segs[notiziaDi(j)]]?.rubrica]:[]).join(", "):"";
 const vota=(id,c)=>!!c?.pid&&(c.pid!==id||giocatori().length===1);
 function conta(){const t=S.turn,o=t.cast.map(()=>[]),chi=new Set(),ok=new Set(giocatori().map(p=>p.id));
  for(const d of docs())if(d.v?.t===t.id)for(const [v,x] of Object.entries(d.v.v)){if(!ok.has(v))continue;chi.add(v);for(const [i,n] of Object.entries(x))if(vota(v,t.cast[i])&&n>=1&&n<=5)o[i].push(+n)}
@@ -207,7 +219,7 @@ function nuovoTurno(){
  const t=S?.turn;if(!t||t.id===visto)return;visto=t.id;bozza={};voti={};stelle=null;note={};
  if(S.phase!=="cast"||!entrato){anim=null;return}
  clearTimeout(nuovoTurno.t);
- const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(t.tipo==="trailer"?[]:lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>["nome"+i,1900])];let k=0;
+ const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(filmato(t)?[]:lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>["nome"+i,1900])];let k=0;
  const avanti=()=>{if(k>=passi.length||S.turn?.id!==t.id){anim=null;disegna();return}const [n,ms]=passi[k++];anim={t:t.id,n};disegna();nuovoTurno.t=setTimeout(avanti,ms)};avanti();
 }
 function giraRullo(){
@@ -237,6 +249,7 @@ const badge=t=>`<div class="gbadge">${t.icona}</div>`;
 const parte=(c,i,st)=>{const p=st&&S.turn.tipo==="tg"&&ruoloDi(i)===2?st.personaggi[2]:null;return p?{r:p.nome,chi:p.chi}:c};
 const parteHtml=q=>`<span><b>${esc(q.r)}</b>${q.chi?`<small>${esc(q.chi)}</small>`:""}</span>`;
 const castHtml=(on,st,k)=>`<div class="rows cast">${S.turn.cast.map((c,i)=>!attivo(i,k)?"":`<div class="r${on===i?" on":""}">${parteHtml(parte(c,i,st))}<span class="chi">${esc(c.n)}${av(c.n)}</span></div>`).join("")}</div>`;
+const coppieHtml=visti=>`<div class="rows cast">${S.turn.segs.map((id,g)=>{const x=S.turn.cast.filter(c=>c.g===g);return `<div class="r notizia trail ${!visti?"wait":x.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${visti?esc(STORIE[id].titolo):S.turn.segs.length>1?"Trailer "+(g+1):"Il vostro trailer"}</b></span><span class="due">${visti?x.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join(""):"?"}</span></div>`}).join("")}</div>`;
 const soldi=n=>Number(n).toLocaleString("it-IT",{maximumFractionDigits:2,useGrouping:"always"});
 const media=m=>m.toLocaleString("it-IT",{minimumFractionDigits:1,maximumFractionDigits:1});
 const nome=id=>giocatori().find(p=>p.id===id)?.n||"Qualcuno";
@@ -276,21 +289,24 @@ function vista(){
   const fino=a==="ruoli"?-1:a.startsWith("nome")?+a.slice(4):99;
   return{k:"cast"+t.id+a+R,dopo:fino>=0&&fino<99?()=>giraNome(fino):null,
    bar:R&&fino===99?`<div class="two"><button class="sec" data-a="annulla">Annulla</button><button class="big" data-a="onda">In onda!</button></div>`:"",
-   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?t.tipo==="trailer"&&gg.every(p=>t.cast.some(c=>c.pid===p.id))?"Recitate tutti. Ecco le parti.":"Ecco chi va in onda.":"E in studio ci sarà…"}</p><div class="rows cast">${(lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.slice(1+2*j,3+2*j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b></span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
+   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?filmato(t)&&gg.every(p=>t.cast.some(c=>c.pid===p.id))?"Recitate tutti. Ecco le parti.":"Ecco chi va in onda.":"E in studio ci sarà…"}</p>${t.tipo==="coppie"?coppieHtml(fino===99):`<div class="rows cast">${(lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.slice(1+2*j,3+2*j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b></span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>`}${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
  }
  if(S.phase==="air"){
   const B=battute(),p=punto(),l=Math.min(p.l,B.length),b=B[l],k=b?b.k:t.segs.length-1,st=STORIE[t.segs[k]],mie=new Set(miei().map(x=>x.id));
-  const sono=t.cast.some(c=>mie.has(c.pid)),chi=b&&t.cast[b.r],libero=b&&!gg.some(q=>q.id===chi.pid),via=b&&!libero&&R&&assente(chi.pid),posto=via&&sost.t===t.id&&sost.p.includes(chi.pid),tocca=b&&(mie.has(chi.pid)||(libero&&R)||posto)&&t.tipo!=="trailer";
+  const sono=t.cast.some(c=>mie.has(c.pid)),chi=b&&t.cast[b.r],libero=b&&!gg.some(q=>q.id===chi.pid),via=b&&!libero&&R&&assente(chi.pid),posto=via&&sost.t===t.id&&sost.p.includes(chi.pid),tocca=b&&(mie.has(chi.pid)||(libero&&R)||posto)&&!filmato(t);
   // prima delle battute: chi interpreta un personaggio vede la sua scheda, una per personaggio
   const nuova=b&&t.cast.findIndex((c,i)=>attivo(i,k)&&mie.has(c.pid)&&!viste().includes(kScheda(i,k)));
   if(b&&nuova>=0){
-   const c=t.cast[nuova],q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
+   const c=t.cast[nuova],st=STORIE[t.segs[t.cast[nuova].g??k]],q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
    const altre=t.cast.some((x,i)=>i!==nuova&&attivo(i,k)&&mie.has(x.pid)&&!viste().includes(kScheda(i,k)));
    return{k:"sei"+t.id+k+nuova+altre+tocca+R,leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
-  if(t.tipo==="trailer"){
-   const mio=i=>mie.has(t.cast[i].pid);
-   return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",
-    h:schermo(`<p class="kick">${esc(T.nome)}${st.genere?" · "+esc(st.genere):""}</p><h1>${esc(st.titolo)}</h1><p class="lead">${sono?"Le tue battute sono in blu. ":""}Provate una volta, poi filmate con un telefono. Le righe con la 🎬 dicono che cosa fare.</p><div class="copione">${copione().map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`,1)}}
+  if(filmato(t)){
+   const due=t.tipo==="coppie",mio=i=>mie.has(t.cast[i].pid),gr=due?[...new Set(t.cast.filter(c=>mie.has(c.pid)).map(c=>c.g))]:[0];
+   const testo=g=>`<div class="copione">${copione(g).map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`;
+   const capo=g=>{const s=STORIE[t.segs[g]];return `<p class="kick">${esc(T.nome)}${s.genere?" · "+esc(s.genere):""}</p><h1>${esc(s.titolo)}</h1>`};
+   const h=!gr.length?`<p class="kick">${esc(T.nome)}</p><h1>Preparate i popcorn</h1><p class="lead">Stanno provando e filmando. Alla fine si vota.</p>${coppieHtml(true)}`:
+    gr.map((g,x)=>capo(g)+`<p class="lead">${sono?"Le tue battute sono in blu. ":""}Provate una volta, poi ${t.segs.length>1?"filmatevi a turno, un gruppo alla volta":"filmate con un telefono"}. Le righe con la 🎬 dicono che cosa fare.</p>`+testo(g)).join('<hr class="stacco">')+(due&&t.segs.length>1?`<h2 class="altri">Tutti i trailer</h2>${coppieHtml(true)}`:"");
+   return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",h:schermo(h,1)}}
   if(tocca){
    const q=parte(chi,b.r,st);
    return{k:"leggi"+t.id+l+R+posto,dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%5}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&!b.r?`<div class="titolo"><small>${esc(st.rubrica)}</small><b>${esc(st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div><button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
