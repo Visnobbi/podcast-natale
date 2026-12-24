@@ -73,12 +73,24 @@ function pesca(tipo,rub){let l=libere(tipo,rub);if(!l.length)l=C.storie.filter(s
  // se si può, una storia con non più personaggi dei giocatori: nessuno fa due parti
  const n=giocatori().length,ok=l.filter(s=>s.personaggi.length<=n);return mescola(ok.length?ok:l)[0].id}
 const disponibile=t=>t.id==="tg"?C.rubricheTg.every(r=>libere("tg",r).length):libere(t.id).length>0;
+// turni giocati da ognuno. Chi entra a partita iniziata parte dal valore più basso del gruppo:
+// non deve recuperare i turni persi tutti di fila
+function presenze(){const p=S.played||{},gg=giocatori(),noti=gg.filter(g=>p[g.id]!=null).map(g=>p[g.id]),b=noti.length?Math.min(...noti):0,o={...p};
+ for(const g of gg)if(o[g.id]==null)o[g.id]=b;return o}
+// il turno conta solo quando si arriva al voto: se la regia lo salta, non vale per nessuno
+function segnaTurno(){const t=S.turn;if(!t.conta)return {};
+ const played=presenze(),np={...(S.np||{})},ult=[...new Set(t.cast.map(c=>c.pid).filter(Boolean))];
+ for(const p of ult)played[p]=(played[p]||0)+1;for(const c of t.cast)if(c.pid)np[c.pid]=(np[c.pid]||0)+1;
+ return {played,np,ult,turn:{...t,conta:false}}}
 function scegliCast(tipo,segs){
  const parti=tipo==="tg"?[{nome:"Conduttore",categoria:"presentatore"},{nome:"Inviato",categoria:"presentatore"},{nome:"Intervistato",chi:"i protagonisti delle notizie",categoria:"testimone"}]:STORIE[segs[0]].personaggi;
- const pl=S.played||{},fila=mescola(giocatori()).sort((a,b)=>(pl[a.id]||0)-(pl[b.id]||0));
- // chi ha giocato meno va in onda; tra loro la parte (narratore o personaggio) è a caso.
- // se siete meno dei personaggi, ognuno ne riceve più di uno, in numero il più possibile uguale
- let scelti=mescola(fila.slice(0,parti.length));
+ // va in onda chi ha giocato meno; a parità, chi non era in onda nel turno prima; poi decide il caso
+ const pl=presenze(),prima=new Set(S.ult||[]),np=S.np||{};
+ const fila=mescola(giocatori()).sort((a,b)=>pl[a.id]-pl[b.id]||prima.has(a.id)-prima.has(b.id));
+ let scelti=fila.slice(0,parti.length);
+ // se siete meno dei personaggi, le parti in più vanno a chi finora ne ha avute meno
+ if(scelti.length){const giro=mescola(scelti).sort((a,b)=>(np[a.id]||0)-(np[b.id]||0));for(let i=0;scelti.length<parti.length;i++)scelti.push(giro[i%giro.length])}
+ scelti=mescola(scelti);
  if(tipo==="prezzo"&&fila.length===1)scelti=[null]; // da soli si gioca a indovinare
  return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p?p.id:null,n:p?p.n:"Posto libero"}});
 }
@@ -89,8 +101,8 @@ function vai(tipo){
  const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):[pesca(tipo)];
  const base=new Set(S.used||[]);if(segs.some(x=>base.has(x)))for(const s of C.storie)if(s.tipo===tipo)base.delete(s.id);
  segs.forEach(x=>base.add(x));LS.set("usate",[...base]);
- const cast=scegliCast(tipo,segs),played={...(S.played||{})};for(const p of new Set(cast.map(c=>c.pid).filter(Boolean)))played[p]=(played[p]||0)+1;
- salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast}});nuovoTurno();disegna();
+ const cast=scegliCast(tipo,segs),played=presenze();
+ salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast,conta:true}});nuovoTurno();disegna();
 }
 function battute(){const t=S.turn,o=[];t.segs.forEach((id,k)=>{const s=STORIE[id];if(!s)return;for(const [r,x] of s.righe)o.push({k,r,x})});return o}
 function punto(){let a={l:0,s:0};for(const d of docs())if(d.a&&d.a.t===S.turn.id&&d.a.s>a.s)a=d.a;return a}
@@ -298,11 +310,11 @@ const A={
  letto:b=>{if(Date.now()-tLetto>350)muovi(+b.dataset.l,1)}, // un doppio tocco non salta la battuta dopo
  avanti:b=>muovi(+b.dataset.l,1),indietro:b=>muovi(+b.dataset.l,-1),
  rivela:()=>{const cl=classificaPrezzo(),m=cl[0];salvaS({phase:"reveal",turn:{...S.turn,cl,win:m?cl.filter(c=>c.v===m.v).map(c=>c.id):[]}})},
- voto:()=>salvaS({phase:"vote"}),chiudi:()=>chiudiVoto(),nuovo:()=>{$("sheet").open&&$("sheet").close();salvaS({phase:"lobby"})},
+ voto:()=>salvaS({phase:"vote",...segnaTurno()}),chiudi:()=>chiudiVoto(),nuovo:()=>{$("sheet").open&&$("sheet").close();salvaS({phase:"lobby"})},
  premiazione:b=>{if(chiedi(b,"Tocca ancora: iniziano i premi"))return;$("sheet").close();salvaS({phase:"premi",premi:{l:preparaPremi(),i:0}})},
  regiaMenu:menuRegia,
  rifai:b=>{if(chiedi(b,"Tocca ancora: si riparte da capo"))return;const t=S.turn;$("sheet").close();
-  salvaS({phase:"air",hist:(S.hist||[]).filter(h=>h.id!==t.id),turn:{id:rid(8),ts:Date.now(),caso:false,tipo:t.tipo,segs:t.segs,cast:t.cast}});nuovoTurno();disegna()},
+  salvaS({phase:"air",hist:(S.hist||[]).filter(h=>h.id!==t.id),turn:{id:rid(8),ts:Date.now(),caso:false,tipo:t.tipo,segs:t.segs,cast:t.cast,conta:!!t.conta}});nuovoTurno();disegna()},
  salta:b=>{if(chiedi(b,"Tocca ancora per saltarlo"))return;$("sheet").close();salvaS({phase:"lobby"})},
  sorteggia:()=>{$("sheet").close();vai()},
  termina:b=>{if(chiedi(b,"Tocca ancora per terminare"))return;$("sheet").close();salvaS({phase:"fine"})},
@@ -316,7 +328,7 @@ const A={
  agg:()=>{apriSheet("Aggiungi",`<p class="unit">Giocherà da questo telefono: quando tocca a lui, passaglielo.</p>${Object.keys(FOTO).length?facce("agg")+`<p class="unit">Oppure scrivi un altro nome.</p>`:""}<form data-f="agg"><input id="nome2" maxlength="20" aria-label="Nome" placeholder="Nome" required><button class="big">Aggiungi</button></form>`)},
  copia:async()=>{try{await navigator.clipboard.writeText(url());toast("Link copiato")}catch(e){toast("Tieni premuto l'indirizzo in alto per copiarlo")}},
  togli:b=>{const p=b.dataset.p;if(regia())salvaS({kick:[...(S.kick||[]),p]});else{io.ps=io.ps.filter(x=>x.id!==p);salvaIo()}menu()},
- azzera:b=>{if(chiedi(b,"Tocca ancora: voti azzerati"))return;salvaS({hist:[],played:{},phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
+ azzera:b=>{if(chiedi(b,"Tocca ancora: voti azzerati"))return;salvaS({hist:[],played:{},np:{},ult:[],phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
  regia:b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Tocca ancora per confermare";return}salvaS({host:dev});$("sheet").close();toast("Ora la regia è tua")}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b)});
