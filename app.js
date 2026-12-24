@@ -84,8 +84,12 @@ async function collega(){
 }
 
 // ---------- regole ----------
-function libere(tipo,rub){const u=new Set(S.used||[]);return C.storie.filter(s=>s.tipo===tipo&&(!rub||s.rubrica===rub)&&!u.has(s.id))}
-function pesca(tipo,rub){let l=libere(tipo,rub);if(!l.length)l=C.storie.filter(s=>s.tipo===tipo&&(!rub||s.rubrica===rub));
+const TEMI={tribunale:["⚖️","Tribunale"],spazio:["🚀","Spazio"],scienza:["🔬","Scienza"]};
+// "rub" è la rubrica del TG o il tema di un trailer
+const storie=(tipo,rub)=>C.storie.filter(s=>s.tipo===tipo&&(!rub||s.rubrica===rub||s.tema===rub));
+const temi=tipo=>Object.keys(TEMI).filter(k=>storie(tipo,k).length);
+function libere(tipo,rub){const u=new Set(S.used||[]);return storie(tipo,rub).filter(s=>!u.has(s.id))}
+function pesca(tipo,rub){let l=libere(tipo,rub);if(!l.length)l=storie(tipo,rub);
  // se si può, una storia con non più personaggi dei giocatori: nessuno fa due parti
  const n=giocatori().length,ok=l.filter(s=>s.personaggi.length<=n);return mescola(ok.length?ok:l)[0].id}
 const disponibile=t=>t.id==="tg"?C.rubricheTg.every(r=>libere("tg",r).length):libere(t.id).length>0;
@@ -111,7 +115,7 @@ const partiTrailer=(st,n)=>{const b=Math.min(...st.personaggi.map(p=>p.min||0));
 const filmato=t=>t.tipo==="trailer"||t.tipo==="coppie";
 const presenti=()=>{const t=giocatori(),q=t.filter(p=>silenzio(p.d)<=MUTO.estrazione);return q.length?q:t};
 const gruppi=n=>Math.max(1,n>>1);
-function pescaCoppie(n){const nuove=mescola(libere("coppie")),x=new Set(nuove),l=[...nuove,...mescola(C.storie.filter(s=>s.tipo==="coppie"&&!x.has(s)))].map(s=>s.id);
+function pescaCoppie(n,tema){const nuove=mescola(libere("coppie",tema)),x=new Set(nuove),l=[...nuove,...mescola(storie("coppie",tema).filter(s=>!x.has(s)))].map(s=>s.id);
  return Array.from({length:n},(_,i)=>l[i%l.length])}
 function castCoppie(gg,segs){
  // se si può, nessuno ritrova chi aveva in coppia l'ultima volta
@@ -150,11 +154,11 @@ function scegliCast(tipo,segs){
  if(tipo==="prezzo"&&fila.length===1)scelti=[null]; // da soli si gioca a indovinare
  return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {...(x.i!=null?{i:x.i}:{}),r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p?p.id:null,n:p?p.n:"Posto libero"}});
 }
-function vai(tipo){
+function vai(tipo,tema){
  if(!giocatori().length)return;
  const caso=!tipo;
  if(caso){let l=C.tipi.filter(disponibile);if(!l.length)l=C.tipi;const ult=S.turn?.tipo;if(l.length>1)l=l.filter(t=>t.id!==ult);tipo=mescola(l)[0].id}
- const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):tipo==="coppie"?pescaCoppie(gruppi(presenti().length)):[pesca(tipo)];
+ const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):tipo==="coppie"?pescaCoppie(gruppi(presenti().length),tema):[pesca(tipo,tema)];
  const base=new Set(S.used||[]);if(segs.some(x=>base.has(x)))for(const s of C.storie)if(s.tipo===tipo)base.delete(s.id);
  segs.forEach(x=>base.add(x));LS.set("usate",[...base]);
  const cast=scegliCast(tipo,segs),played=presenze();
@@ -303,7 +307,7 @@ function vista(){
   if(filmato(t)){
    const due=t.tipo==="coppie",mio=i=>mie.has(t.cast[i].pid),gr=due?[...new Set(t.cast.filter(c=>mie.has(c.pid)).map(c=>c.g))]:[0];
    const testo=g=>`<div class="copione">${copione(g).map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`;
-   const capo=g=>{const s=STORIE[t.segs[g]];return `<p class="kick">${esc(T.nome)}${s.genere?" · "+esc(s.genere):""}</p><h1>${esc(s.titolo)}</h1>`};
+   const capo=g=>{const s=STORIE[t.segs[g]];return `<p class="kick">${esc(T.nome)}${s.genere?" · "+esc(s.genere):""}${s.tema?" · "+esc(s.tema):""}</p><h1>${esc(s.titolo)}</h1>`};
    const h=!gr.length?`<p class="kick">${esc(T.nome)}</p><h1>Preparate i popcorn</h1><p class="lead">Stanno provando e filmando. Alla fine si vota.</p>${coppieHtml(true)}`:
     gr.map((g,x)=>capo(g)+`<p class="lead">${sono?"Le tue battute sono in blu. ":""}Provate una volta, poi ${t.segs.length>1?"filmatevi a turno, un gruppo alla volta":"filmate con un telefono"}. Le righe con la 🎬 dicono che cosa fare.</p>`+testo(g)).join('<hr class="stacco">')+(due&&t.segs.length>1?`<h2 class="altri">Tutti i trailer</h2>${coppieHtml(true)}`:"");
    return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",h:schermo(h,1)}}
@@ -382,6 +386,9 @@ function scegli(){
  const g={};C.tipi.forEach(t=>(g[t.gruppo]=g[t.gruppo]||[]).push(t));
  apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join(""))}
 
+function scegliTema(t,l){
+ const usato=x=>libere(t,x).length?"":"<br><small>già andato in onda</small>";
+ apriSheet(TIPI[t].nome,`<h2>Che tema?</h2><div class="tipi"><button data-a="tipo" data-v="${t}" data-t=""><i>🎲</i><span>A sorpresa</span></button>${l.map(x=>`<button data-a="tipo" data-v="${t}" data-t="${x}"><i>${TEMI[x][0]}</i><span>${TEMI[x][1]}${usato(x)}</span></button>`).join("")}</div><button class="plain big" data-a="scegli">Altre rubriche</button>`)}
 // schede già lette su questo telefono; nel TG l'intervistato cambia a ogni notizia
 const kScheda=(i,k)=>i+"-"+(!lungo()&&S.turn.tipo==="tg"&&i===2?k:0);
 const viste=()=>{const v=LS.get("viste")||vMem;return v.t===S.turn.id?v.l:[]};let vMem={};
@@ -406,7 +413,7 @@ const chiedi=(b,t)=>{if(b.dataset.ok)return false;b.dataset.ok=1;b.textContent=t
 const prendiRegia=()=>{salvaS({host:dev,e:(S.e||0)+1});toast("Ora la regia è tua")};
 const A={
  subentra:b=>{if(chiedi(b,"Tocca ancora per prendere la regia"))return;prendiRegia()},
- vai:()=>vai(),scegli,tipo:b=>{$("sheet").close();vai(b.dataset.v)},modo:b=>salvaS({modo:b.dataset.v}),
+ vai:()=>vai(),scegli,tipo:b=>{const t=b.dataset.v,l=temi(t);if(l.length>1&&b.dataset.t==null)return scegliTema(t,l);$("sheet").close();vai(t,b.dataset.t)},modo:b=>salvaS({modo:b.dataset.v}),
  annulla:()=>salvaS({phase:"lobby"}),onda:()=>salvaS({phase:"air"}),
  visto:b=>{vMem={t:S.turn.id,l:[...viste(),b.dataset.v]};LS.set("viste",vMem);tLetto=Date.now();disegna()},
  leggoio:b=>{sost={t:S.turn.id,p:[...(sost.t===S.turn.id?sost.p:[]),b.dataset.p]};disegna()},
