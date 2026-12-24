@@ -7,10 +7,32 @@ const rid=n=>{const a="abcdefghjkmnpqrstuvwxyz23456789";return [...crypto.getRan
 const mescola=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const FERMO=matchMedia("(prefers-reduced-motion:reduce)").matches;
 let dev=LS.get("dev");if(!dev){dev=rid(12);LS.set("dev",dev)}
-let codice=location.hash.slice(1).replace(/[^a-z0-9]/g,""),S=null,io=null,altri={},rete=0,entrato=false;
+// il link è #partita.chiave: la chiave apre foto e nomi, che nel sito sono solo cifrati
+const pezzi=()=>location.hash.slice(1).split(".").map(x=>x.replace(/[^a-z0-9]/g,""));
+const CHIAVE=pezzi()[1]||LS.get("chiave")||"";if(CHIAVE)LS.set("chiave",CHIAVE);
+const ancora=()=>"#"+codice+(CHIAVE?"."+CHIAVE:"");
+let FOTO={},DEDICATI={},scrivi=false;
+let codice=pezzi()[0],S=null,io=null,altri={},rete=0,entrato=false;
 let anim=null,visto=null,bozza={},voti={},stelle=null;
 
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2600)}
+
+// ---------- foto ----------
+const chiaveNome=n=>String(n||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().split(/[^a-z]+/)[0];
+const av=(n,c="")=>{if(n==="Posto libero")return `<i class="av vuoto ${c}" aria-hidden="true"></i>`;const u=FOTO[chiaveNome(n)];return u?`<img class="av ${c}" src="${u}" alt="">`:`<i class="av ${c}" aria-hidden="true">${esc([...String(n||"?").trim()][0]?.toUpperCase()||"?")}</i>`};
+async function caricaFoto(){
+ if(!CHIAVE)return;
+ try{const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("foto|"+CHIAVE)),k=await crypto.subtle.importKey("raw",h,"AES-GCM",false,["decrypt"]);
+  const b=new Uint8Array(await (await fetch("foto.bin")).arrayBuffer());
+  const o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},k,b.slice(12))));
+  for(const n in o.foto)FOTO[n]=URL.createObjectURL(new Blob([Uint8Array.from(atob(o.foto[n]),c=>c.charCodeAt(0))],{type:"image/jpeg"}));
+  DEDICATI=o.dedicati||{};kPrima=null;disegna()}catch(e){}
+}
+const bello=n=>n[0].toUpperCase()+n.slice(1);
+// elenco delle facce: si tocca la propria invece di scrivere il nome
+function facce(f){const pr=new Set(giocatori().map(p=>chiaveNome(p.n)));
+ return `<div class="facce">${Object.keys(FOTO).map(n=>`<button data-a="sono" data-f="${f}" data-n="${n}" ${pr.has(n)?"disabled":""}>${av(n,"m")}<span>${bello(n)}</span></button>`).join("")}</div>`}
+const conFoto=()=>Object.keys(FOTO).length&&!scrivi;
 
 // ---------- dati condivisi ----------
 // "stato": lo scrive solo la regia. "p/<telefono>": ogni telefono scrive il suo.
@@ -30,7 +52,7 @@ function ricevi(t,o){
  }
 }
 async function collega(){
- history.replaceState(null,"",location.pathname+location.search+"#"+codice);LS.set("codice",codice);
+ history.replaceState(null,"",location.pathname+location.search+ancora());LS.set("codice",codice);
  S=S||LS.get("s-"+codice);io=LS.get("io-"+codice);
  if(io)entrato=true;
  if(S?.turn)visto=S.turn.id;
@@ -51,18 +73,23 @@ const disponibile=t=>t.id==="tg"?C.rubricheTg.every(r=>libere("tg",r).length):li
 function scegliCast(tipo,segs){
  const parti=tipo==="tg"?[{nome:"Conduttore",categoria:"presentatore"},{nome:"Inviato",categoria:"presentatore"},{nome:"Intervistato",chi:"i protagonisti delle notizie",categoria:"testimone"}]:STORIE[segs[0]].personaggi;
  const pl=S.played||{},fila=mescola(giocatori()).sort((a,b)=>(pl[a.id]||0)-(pl[b.id]||0));
- // chi ha giocato meno va in onda; tra loro la parte (narratore o personaggio) è a caso
- const scelti=mescola(fila.slice(0,parti.length));
- return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p.id,n:p.n}});
+ // chi ha giocato meno va in onda; tra loro la parte (narratore o personaggio) è a caso.
+ // se mancano giocatori le parti in più restano libere; se ci siete tutti, qualcuno ne fa due
+ const g=fila.length,mancano=g<3||g<(S.num||0);
+ let scelti=fila.slice(0,parti.length);
+ if(mancano&&tipo==="prezzo"&&g===1)scelti=[null]; // da soli si gioca a indovinare
+ while(mancano&&scelti.length<parti.length)scelti.push(null);
+ scelti=mescola(scelti);
+ return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p?p.id:null,n:p?p.n:"Posto libero"}});
 }
 function vai(tipo){
- if(giocatori().length<3)return toast("Servono almeno 3 giocatori");
+ if(!giocatori().length)return;
  const caso=!tipo;
  if(caso){let l=C.tipi.filter(disponibile);if(!l.length)l=C.tipi;const ult=S.turn?.tipo;if(l.length>1)l=l.filter(t=>t.id!==ult);tipo=mescola(l)[0].id}
  const segs=tipo==="tg"?C.rubricheTg.map(r=>pesca("tg",r)):[pesca(tipo)];
  const base=new Set(S.used||[]);if(segs.some(x=>base.has(x)))for(const s of C.storie)if(s.tipo===tipo)base.delete(s.id);
  segs.forEach(x=>base.add(x));LS.set("usate",[...base]);
- const cast=scegliCast(tipo,segs),played={...(S.played||{})};for(const p of new Set(cast.map(c=>c.pid)))played[p]=(played[p]||0)+1;
+ const cast=scegliCast(tipo,segs),played={...(S.played||{})};for(const p of new Set(cast.map(c=>c.pid).filter(Boolean)))played[p]=(played[p]||0)+1;
  salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast}});nuovoTurno();disegna();
 }
 function battute(){const t=S.turn,o=[];t.segs.forEach((id,k)=>{const s=STORIE[id];if(!s)return;for(const [r,x] of s.righe)o.push({k,r,x})});return o}
@@ -71,27 +98,30 @@ function muovi(da,passo){const p=punto();if(p.l!==da)return;io.a={t:S.turn.id,l:
 function prezzi(){const o={},ok=new Set(giocatori().map(p=>p.id));for(const d of docs())if(d.g?.t===S.turn.id)for(const [k,v] of Object.entries(d.g.v))if(ok.has(k)&&k!==S.turn.cast[0].pid)o[k]=+v;return o}
 function classificaPrezzo(){const vero=STORIE[S.turn.segs[0]].prezzo;
  return Object.entries(prezzi()).map(([id,v])=>({id,v,over:v>vero})).sort((a,b)=>a.over-b.over||Math.abs(a.v-vero)-Math.abs(b.v-vero))}
+const vota=(id,c)=>!!c?.pid&&(c.pid!==id||giocatori().length===1);
 function conta(){const t=S.turn,o=t.cast.map(()=>[]),chi=new Set(),ok=new Set(giocatori().map(p=>p.id));
- for(const d of docs())if(d.v?.t===t.id)for(const [v,x] of Object.entries(d.v.v)){if(!ok.has(v))continue;chi.add(v);for(const [i,n] of Object.entries(x))if(t.cast[i]&&t.cast[i].pid!==v&&n>=1&&n<=5)o[i].push(+n)}
+ for(const d of docs())if(d.v?.t===t.id)for(const [v,x] of Object.entries(d.v.v)){if(!ok.has(v))continue;chi.add(v);for(const [i,n] of Object.entries(x))if(vota(v,t.cast[i])&&n>=1&&n<=5)o[i].push(+n)}
  return {o,chi}}
 function chiudiVoto(){const t=S.turn,{o}=conta();
- const cast=t.cast.map((c,i)=>({...c,m:o[i].length?o[i].reduce((a,b)=>a+b,0)/o[i].length:0,k:o[i].length}));
+ const cast=t.cast.map((c,i)=>!c.pid?null:({...c,m:o[i].length?o[i].reduce((a,b)=>a+b,0)/o[i].length:0,k:o[i].length})).filter(Boolean);
  salvaS({phase:"results",hist:[...(S.hist||[]).filter(h=>h.id!==t.id),{id:t.id,tipo:t.tipo,cast,win:t.win||[]}]})}
-function votanti(){return giocatori().filter(p=>S.turn.cast.some(c=>c.pid!==p.id))}
+function votanti(){return giocatori().filter(p=>S.turn.cast.some(c=>vota(p.id,c)))}
 // ---------- premi ----------
 const PREMI={narratore:"Miglior narratore",presentatore:"Miglior presentatore",testimone:"Miglior testimone",protagonista:"Miglior protagonista","non protagonista":"Miglior partecipante non protagonista"};
-const CRITICA="Premio della critica Cristiano Malgioglio";
-const MOTIVI=["Tesoro, tu non hai recitato: tu hai sofferto, e noi con te.","Una voce che entra in una stanza e la arreda. Male, ma la arreda.","Mi è venuto il batticuore, e il panettone non c'entrava.","Non hai capito la storia, amore, ma l'hai indossata benissimo.","Un'interpretazione così non si dimentica. Ci abbiamo provato.","Sei un'icona, tesoro. Di che cosa, lo scopriremo a Capodanno."];
+const SPEC=window.PREMI_SPECIALI;
+// nessuno resta senza premio: prima i premi per ruolo, poi uno speciale a chi non ha vinto
 function preparaPremi(){
- const l=[],vinto=new Set();
+ const l=[],vinto=new Set(),sp=[],altri=[];
  for(const cat in PREMI){const p=podio(c=>c.cat===cat);if(!p.length)continue;
   // a parità di media e di numero di voti si vince insieme
   const w=p.filter(x=>x.m===p[0].m&&x.k===p[0].k);w.forEach(x=>vinto.add(x.id));l.push({t:PREMI[cat],n:w.map(x=>x.n),m:p[0].m})}
- const inOnda=new Set((S.hist||[]).flatMap(h=>h.cast.map(c=>c.pid))),gg=giocatori();
- const senza=gg.filter(p=>!vinto.has(p.id)),cand=senza.filter(p=>inOnda.has(p.id));
- const c=mescola(cand.length?cand:senza.length?senza:gg)[0];
- if(c)l.push({t:CRITICA,n:[c.n],mot:mescola(MOTIVI)[0]});
- return l}
+ const mazzi={};const pesca=k=>{if(!mazzi[k]?.length)mazzi[k]=mescola(SPEC[k]);return mazzi[k].pop()};
+ for(const p of mescola(giocatori())){const k=DEDICATI[chiaveNome(p.n)];if(k){const [t,mot]=pesca(k);sp.push({t,n:[p.n],mot})}else altri.push(p)}
+ let senza=altri.filter(p=>!vinto.has(p.id));if(!senza.length)senza=altri.slice(0,1);
+ // il premio della critica c'è sempre
+ mazzi.altri=[...mescola(SPEC.altri.slice(1)),SPEC.altri[0]];
+ for(const p of senza){const [t,mot]=pesca("altri");sp.push({t,n:[p.n],mot})}
+ return [...l,...mescola(sp)]}
 function podio(f){const m={};for(const h of S.hist||[])h.cast.forEach((c,i)=>{if(!c.k||!f(c,i))return;const x=m[c.pid]||(m[c.pid]={id:c.pid,n:c.n,s:0,k:0,t:0});x.s+=c.m*c.k;x.k+=c.k;x.t++});
  return Object.values(m).map(x=>({...x,m:x.s/x.k})).sort((a,b)=>b.m-a.m||b.k-a.k)}
 
@@ -111,7 +141,7 @@ function giraRullo(){
 }
 function giraNome(i){
  const el=$("n"+i);if(!el)return;const g=giocatori();let k=0;
- const f=setInterval(()=>{if(!el.isConnected)return clearInterval(f);if(++k>13||FERMO){clearInterval(f);el.textContent=S.turn.cast[i].n;el.parentNode.classList.add("on");navigator.vibrate?.(60);return}el.textContent=g[k%g.length]?.n||"…"},85);
+ const f=setInterval(()=>{if(!el.isConnected)return clearInterval(f);if(++k>13||FERMO){clearInterval(f);const n=S.turn.cast[i].n;el.innerHTML=esc(n)+av(n,"m");el.parentNode.classList.add("on");navigator.vibrate?.(60);return}const n=g[k%g.length]?.n||"…";el.innerHTML=esc(n)+av(n,"m")},85);
 }
 
 function coriandoli(){if(FERMO)return;const d=document.createElement("div");d.className="cor";d.innerHTML=Array.from({length:44},(_,i)=>`<i style="left:${Math.random()*100}%;background:${["#2997ff","#5e5ce6","#ffd60a","#f5f5f7"][i%4]};animation-delay:${Math.random()*.7}s;animation-duration:${2.2+Math.random()*1.6}s"></i>`).join("");document.body.append(d);setTimeout(()=>d.remove(),4800)}
@@ -123,28 +153,31 @@ const badge=t=>`<div class="gbadge">${t.icona}</div>`;
 // nel TG chi è intervistato cambia personaggio a ogni notizia
 const parte=(c,i,st)=>{const p=st&&S.turn.tipo==="tg"&&i===2?st.personaggi[2]:null;return p?{r:p.nome,chi:p.chi}:c};
 const parteHtml=q=>`<span><b>${esc(q.r)}</b>${q.chi?`<small>${esc(q.chi)}</small>`:""}</span>`;
-const castHtml=(on,st)=>`<div class="rows cast">${S.turn.cast.map((c,i)=>`<div class="r${on===i?" on":""}">${parteHtml(parte(c,i,st))}<span>${esc(c.n)}</span></div>`).join("")}</div>`;
+const castHtml=(on,st)=>`<div class="rows cast">${S.turn.cast.map((c,i)=>`<div class="r${on===i?" on":""}">${parteHtml(parte(c,i,st))}<span class="chi">${esc(c.n)}${av(c.n)}</span></div>`).join("")}</div>`;
 const soldi=n=>Number(n).toLocaleString("it-IT",{maximumFractionDigits:2,useGrouping:"always"});
 const media=m=>m.toLocaleString("it-IT",{minimumFractionDigits:1,maximumFractionDigits:1});
 const nome=id=>giocatori().find(p=>p.id===id)?.n||"Qualcuno";
 
 function vista(){
+ if(!entrato&&conFoto()){const f=codice?"entra":"crea";
+  return{k:"facce"+f+giocatori().map(p=>p.n),tieni:true,h:schermo(`<p class="kick">Il podcast di Natale</p><h1>${codice?"Stasera vai in onda":"Apri lo studio"}</h1><p class="lead">${codice?"Tocca la tua faccia ed entra in studio.":"Sarai in regia: fai partire i turni e inviti gli altri. Tu chi sei?"}</p>${facce(f)}<button class="plain big" data-a="scrivi">Non sono in elenco</button>${!codice&&LS.get("codice")?`<button class="plain big" data-a="riprendi">Torna all'ultima partita</button>`:""}`,1)}}
  if(!entrato)return codice?{k:"entra",h:schermo(`<div class="gbadge">🎙️</div><p class="kick">Il podcast di Natale</p><h1>Stasera vai in onda</h1><p class="lead">Scrivi il tuo nome ed entra in studio.</p><form data-f="entra"><input id="nome" maxlength="20" autocomplete="given-name" aria-label="Il tuo nome" placeholder="Il tuo nome" required><button class="big">Entra</button></form>`)}
   :{k:"crea",h:schermo(`<div class="gbadge">🎙️</div><p class="kick">Il podcast di Natale</p><h1>Apri lo studio</h1><p class="lead">Sarai in regia: fai partire i turni e inviti gli altri con un QR.</p><form data-f="crea"><input id="nome" maxlength="20" autocomplete="given-name" aria-label="Il tuo nome" placeholder="Il tuo nome" required><button class="big">Crea la partita</button></form>${LS.get("codice")?`<button class="plain big" data-a="riprendi">Torna all'ultima partita</button>`:""}`)};
  if(!S)return{k:"attesa",h:schermo(`<div class="gbadge">📡</div><h1>Cerco lo studio…</h1><p class="lead">Se non succede niente, chiedi a chi è in regia di aprire l'app sul suo telefono.</p>`)};
  const t=S.turn,T=t&&TIPI[t.tipo],R=regia(),gg=giocatori();
  if(!miei().length)return{k:"fuori",h:schermo(`<h1>Sei fuori dallo studio</h1><p class="lead">Rientra con il tuo nome.</p><form data-f="agg"><input id="nome" maxlength="20" aria-label="Il tuo nome" placeholder="Il tuo nome" required><button class="big">Rientra</button></form>`)};
 
+ if(R&&S.num===undefined&&S.phase==="lobby")return{k:"num",h:schermo(`<p class="kick">Prima di iniziare</p><h1>In quanti giocate?</h1><p class="lead">Se qualcuno manca, il suo posto resta libero e si gioca lo stesso.</p><div class="num">${Array.from({length:20},(_,i)=>`<button data-a="num" data-v="${i+1}">${i+1}</button>`).join("")}</div><button class="plain big" data-a="num" data-v="0">Salta</button>`,1)};
  if(S.phase==="lobby"||(!T&&S.phase!=="premi")){
   const mano=S.modo==="mano";let bar="";
   if(R)bar=`<div><div class="seg"><button data-a="modo" data-v="caso" aria-pressed="${!mano}">Casuale</button><button data-a="modo" data-v="mano" aria-pressed="${mano}">Scelgo io</button></div>${mano?`<button class="big" data-a="scegli">Scegli la rubrica</button>`:`<button class="big" data-a="vai">Si va in onda</button>`}${(S.hist||[]).length?`<button class="plain big" data-a="premiazione">Premiazione finale</button>`:""}</div>`;
-  return{k:"lobby"+gg.map(p=>p.id+p.n)+S.modo+R+(S.hist||[]).length,bar,h:schermo(testata()+`<h1>${gg.length<3?"Aspettiamo gli altri":gg.length+" in studio"}</h1><p class="lead">${R?"Quando ci siete tutti (almeno in 3), fai partire il turno.":"Tra poco si va in onda."}</p><div class="names">${gg.map(p=>`<span class="${p.d===dev?"me":""}">${esc(p.n)}</span>`).join("")}</div><button class="plain" style="margin-top:14px" data-a="agg">Aggiungi chi non ha il telefono</button>`,1)}
+  return{k:"lobby"+(S.num||0)+gg.map(p=>p.id+p.n)+S.modo+R+(S.hist||[]).length,bar,h:schermo(testata()+`<h1>${S.num?gg.length+" di "+Math.max(S.num,gg.length):gg.length} in studio</h1><p class="lead">${R?"Fai partire il turno quando vuoi. Dal vivo rende di più se siete almeno in 3.":"Tra poco si va in onda."}</p><div class="names">${gg.map(p=>`<span class="${p.d===dev?"me":""}">${av(p.n)}${esc(p.n)}</span>`).join("")}${Array.from({length:Math.max(0,(S.num||0)-gg.length)},()=>`<span class="lib">${av("Posto libero")}Libero</span>`).join("")}</div><button class="plain" style="margin-top:14px" data-a="agg">Aggiungi chi non ha il telefono</button>`,1)}
  }
  if(S.phase==="premi"&&S.premi){
   const {l,i}=S.premi,k=i>>1,p=l[k],aperta=i%2;
-  if(!p)return{k:"premifine"+R,bar:R?`<div><button class="big" data-a="nuovo">Torna in studio</button></div>`:"",h:schermo(`<div class="gbadge">🏆</div><h1>I premiati della serata</h1><div class="rows cast">${l.map(x=>`<div class="r"><span><b>${esc(x.t)}</b></span><span>${esc(x.n.join(" e "))}</span></div>`).join("")}</div>`,1)};
+  if(!p)return{k:"premifine"+R,bar:R?`<div><button class="big" data-a="nuovo">Torna in studio</button></div>`:"",h:schermo(`<div class="gbadge">🏆</div><h1>I premiati della serata</h1><div class="rows cast">${l.map(x=>`<div class="r"><span><b>${esc(x.t)}</b></span><span class="chi">${esc(x.n.join(" e "))}${x.n.map(n=>av(n)).join("")}</span></div>`).join("")}</div>`,1)};
   return{k:"premi"+i+R,dopo:aperta?coriandoli:null,bar:R?`<div><button class="big" data-a="premio" data-i="${i}">${!aperta?"Apri la busta":k<l.length-1?"Prossimo premio":"Tutti i premiati"}</button></div>`:"",
-   h:schermo(`<div class="gbadge">${aperta?"🏆":"✉️"}</div><p class="kick">Premio ${k+1} di ${l.length}</p>${aperta?`<p class="lead" style="margin:0 0 6px">${esc(p.t)}</p><h1 class="vince">${esc(p.n.join(" e "))}</h1>${p.mot?`<p class="lead">«${esc(p.mot)}»</p><p class="unit" style="font-size:13px;margin-top:14px">Motivazione inventata, con tanto affetto</p>`:`<p class="lead">${media(p.m)} ★ di media</p>`}`:`<h1>${esc(p.t)}</h1><p class="lead">E vince…</p>`}`)}
+   h:schermo(`${aperta?p.n.map(n=>av(n,"xg")).join(""):`<div class="gbadge">✉️</div>`}<p class="kick">Premio ${k+1} di ${l.length}</p>${aperta?`<p class="lead" style="margin:0 0 6px">${esc(p.t)}</p><h1 class="vince">${esc(p.n.join(" e "))}</h1>${p.mot?`<p class="lead">«${esc(p.mot)}»</p><p class="unit" style="font-size:13px;margin-top:14px">Motivazione inventata, con tanto affetto</p>`:`<p class="lead">${media(p.m)} ★ di media</p>`}`:`<h1>${esc(p.t)}</h1><p class="lead">E vince…</p>`}`)}
  }
  if(S.phase==="cast"){
   const a=anim&&anim.t===t.id?anim.n:"";
@@ -156,15 +189,15 @@ function vista(){
   const fino=a==="ruoli"?-1:a.startsWith("nome")?+a.slice(4):99;
   return{k:"cast"+t.id+a+R,dopo:fino>=0&&fino<99?()=>giraNome(fino):null,
    bar:R&&fino===99?`<div class="two"><button class="sec" data-a="annulla">Annulla</button><button class="big" data-a="onda">In onda!</button></div>`:"",
-   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?"Ecco chi va in onda.":"E in studio ci sarà…"}</p><div class="rows cast">${t.cast.map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span id="n${i}">${i<fino?esc(c.n):"?"}</span></div>`).join("")}</div>${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
+   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?"Ecco chi va in onda.":"E in studio ci sarà…"}</p><div class="rows cast">${t.cast.map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}</div>${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
  }
  if(S.phase==="air"){
   const B=battute(),p=punto(),l=Math.min(p.l,B.length),b=B[l],k=b?b.k:t.segs.length-1,st=STORIE[t.segs[k]],mie=new Set(miei().map(x=>x.id));
-  const sono=t.cast.some(c=>mie.has(c.pid)),tocca=b&&mie.has(t.cast[b.r].pid),chi=b&&t.cast[b.r];
+  const sono=t.cast.some(c=>mie.has(c.pid)),chi=b&&t.cast[b.r],libero=b&&!chi.pid,tocca=b&&(mie.has(chi.pid)||(libero&&R));
   let h=badge(T)+`<p class="kick">${esc(T.nome)}${st.rubrica?" · "+esc(st.rubrica):""}</p><h1>${esc(st.titolo)}</h1>`;
   let x="",live={};
-  if(tocca)x=`<div class="script"><p class="kick">Tocca a te, ${esc(chi.n)} · ${esc(parte(chi,b.r,st).r)}${parte(chi,b.r,st).chi?", "+esc(parte(chi,b.r,st).chi):""}</p><p class="t">${esc(b.x)}</p><button class="big" data-a="avanti" data-l="${l}">Ho letto, avanti</button></div>`;
-  else if(b){x=`<div class="card"><h2>${esc(chi.n)} ha la parola</h2>`;
+  if(tocca)x=`<div class="script"><p class="kick">${libero?"Posto libero, leggi tu":"Tocca a te, "+esc(chi.n)} · ${esc(parte(chi,b.r,st).r)}${parte(chi,b.r,st).chi?", "+esc(parte(chi,b.r,st).chi):""}</p><p class="t">${esc(b.x)}</p><button class="big" data-a="avanti" data-l="${l}">Ho letto, avanti</button></div>`;
+  else if(b){x=`<div class="card"><h2 class="fila">${av(chi.n,"m")}${libero?esc(parte(chi,b.r,st).r)+": legge la regia":esc(chi.n)+" ha la parola"}</h2>`;
    const pros=B.slice(l+1).find(q=>mie.has(t.cast[q.r].pid));
    x+=sono&&pros?`<p class="next">${B[l+1]===pros?"Preparati, dopo tocca a te.":"Resta pronto, tra poco tocca a te."}</p>`:`<p class="next">Ascolta bene: alla fine si vota.</p>`;x+=`</div>`}
   else if(t.tipo!=="prezzo")x=`<div class="card"><h2>Applausi!</h2><p class="next">Tra poco si vota la performance.</p></div>`;
@@ -173,7 +206,7 @@ function vista(){
    const g=prezzi(),tot=gg.filter(q=>q.id!==t.cast[0].pid).length,da=miei().filter(q=>q.id!==t.cast[0].pid&&g[q.id]==null);kk+=da.map(q=>q.id);
    if(da.length)x+=`<div class="card"><h2>${mie.size>1?esc(da[0].n)+", quanto costa?":"Secondo te quanto costa?"}</h2><p class="unit">In ${esc(st.valuta)}, ${esc(st.unita)}. Vince chi si avvicina di più senza superare il prezzo.</p><form data-f="prezzo" data-p="${esc(da[0].id)}" style="margin-top:12px"><input id="prezzo" inputmode="numeric" autocomplete="off" aria-label="Prezzo in ${esc(st.valuta)}" placeholder="Scrivi il prezzo" value="${esc(bozza[da[0].id]||"")}" required><button class="big">Conferma il prezzo</button></form></div>`;
    else if(!t.cast.every(c=>mie.has(c.pid))||mie.size>1)x+=`<div class="card"><h2>Prezzo inviato</h2><p class="next">${miei().filter(q=>g[q.id]!=null).map(q=>esc(q.n)+": "+soldi(g[q.id])+" "+esc(st.valuta)).join("<br>")}</p></div>`;
-   x+=`<p class="lead" id="cnt"></p>`;live.cnt=`${Object.keys(g).length} di ${tot} hanno risposto`;
+   x+=`<p class="lead" id="cnt"></p>`;live.cnt=!tot?"Nessuno può indovinare: rivela pure il prezzo.":`${Object.keys(g).length} di ${tot} hanno risposto`;
   }
   h+=castHtml(b?b.r:-1,st)+x+`<div class="vprog"><i id="pr" style="width:${100*l/B.length}%"></i></div>`;
   const fine=!b;
@@ -182,21 +215,21 @@ function vista(){
  }
  if(S.phase==="reveal"){
   const st=STORIE[t.segs[0]],cl=t.cl||[];
-  return{k:"rev"+t.id+R,bar:R?`<div><button class="big" data-a="voto">Si vota ${esc(t.cast[0].n)}</button></div>`:"",
-   h:schermo(`<p class="kick">${esc(st.titolo)}</p><p class="lead" style="margin:0">Il prezzo vero è</p><div class="price">${soldi(st.prezzo)} ${esc(st.valuta)}</div><p class="unit">${esc(st.unita)}</p>${t.win?.length?`<div class="card"><h2>${t.win.length>1?"Vincono":"Vince"} ${t.win.map(nome).map(esc).join(" e ")}!</h2><p class="next">${cl.every(c=>c.over)?"Avete superato tutti il prezzo: vince chi ha sbagliato di meno.":"Il più vicino senza superare il prezzo."}</p></div>`:""}<div class="rows">${cl.map(c=>`<div class="r${t.win.includes(c.id)?" on":""}"><span><b>${esc(nome(c.id))}</b>${c.over?"<small>Ha superato il prezzo</small>":""}</span><span>${soldi(c.v)}</span></div>`).join("")||`<div class="r"><span>Nessuno ha risposto</span></div>`}</div>`)}
+  return{k:"rev"+t.id+R,bar:R?`<div><button class="big" data-a="voto">Si vota</button></div>`:"",
+   h:schermo(`<p class="kick">${esc(st.titolo)}</p><p class="lead" style="margin:0">Il prezzo vero è</p><div class="price">${soldi(st.prezzo)} ${esc(st.valuta)}</div><p class="unit">${esc(st.unita)}</p>${t.win?.length?`<div class="card">${t.win.map(x=>av(nome(x),"g")).join("")}<h2>${t.win.length>1?"Vincono":"Vince"} ${t.win.map(nome).map(esc).join(" e ")}!</h2><p class="next">${cl.every(c=>c.over)?"Avete superato tutti il prezzo: vince chi ha sbagliato di meno.":"Il più vicino senza superare il prezzo."}</p></div>`:""}<div class="rows">${cl.map(c=>`<div class="r${t.win.includes(c.id)?" on":""}">${av(nome(c.id))}<span><b>${esc(nome(c.id))}</b>${c.over?"<small>Ha superato il prezzo</small>":""}</span><span>${soldi(c.v)}</span></div>`).join("")||`<div class="r"><span>Nessuno ha risposto</span></div>`}</div>`)}
  }
  if(S.phase==="vote"){
   const {chi}=conta(),vv=votanti(),da=miei().find(p=>vv.some(v=>v.id===p.id)&&!chi.has(p.id)&&!(io.v?.t===t.id&&io.v.v[p.id]));
   let x;
-  if(da){const voci=t.cast.map((c,i)=>[c,i]).filter(([c])=>c.pid!==da.id);const mio=voti[da.id]||{};
-   x=`<p class="kick">${miei().length>1?"Adesso vota "+esc(da.n)+", poi passate il telefono":"Il tuo voto è segreto"}</p><h1>Com'è andata?</h1>${voci.map(([c,i])=>`<div class="card"><h2>${esc(c.n)}</h2><p class="unit">${esc(c.r)}</p><div class="stars">${[1,2,3,4,5].map(n=>`<button data-a="stella" data-p="${esc(da.id)}" data-i="${i}" data-n="${n}" class="${(mio[i]||0)>=n?"y":""}" aria-label="${n} stelle su 5 a ${esc(c.n)}" aria-pressed="${mio[i]===n}">★</button>`).join("")}</div></div>`).join("")}<button class="big" style="margin-top:18px" data-a="invia" data-p="${esc(da.id)}" ${voci.every(([,i])=>mio[i])?"":"disabled"}>Invia il voto</button>`}
+  if(da){const voci=t.cast.map((c,i)=>[c,i]).filter(([c])=>vota(da.id,c));const mio=voti[da.id]||{};
+   x=`<p class="kick">${miei().length>1?"Adesso vota "+esc(da.n)+", poi passate il telefono":"Il tuo voto è segreto"}</p><h1>Com'è andata?</h1>${voci.map(([c,i])=>`<div class="card"><div class="fila">${av(c.n,"m")}<div><h2>${esc(c.n)}</h2><p class="unit">${esc(c.r)}</p></div></div><div class="stars">${[1,2,3,4,5].map(n=>`<button data-a="stella" data-p="${esc(da.id)}" data-i="${i}" data-n="${n}" class="${(mio[i]||0)>=n?"y":""}" aria-label="${n} stelle su 5 a ${esc(c.n)}" aria-pressed="${mio[i]===n}">★</button>`).join("")}</div></div>`).join("")}<button class="big" style="margin-top:18px" data-a="invia" data-p="${esc(da.id)}" ${voci.every(([,i])=>mio[i])?"":"disabled"}>Invia il voto</button>`}
   else x=`<div class="gbadge">⭐️</div><h1>${miei().some(p=>vv.some(v=>v.id===p.id))?"Voto inviato":"Ti stanno votando"}</h1><p class="lead">Aspettiamo gli altri.</p>`;
-  return{k:"vote"+t.id+(da?da.id+JSON.stringify(voti[da.id]||{}):"ok")+R,tieni:true,live:{cnt:`${chi.size} di ${vv.length} hanno votato`},bar:R?`<div><button class="big ${chi.size<vv.length?"sec":""}" data-a="chiudi" id="chiudi">Mostra i voti</button></div>`:"",h:schermo(x+`<p class="lead" id="cnt"></p>`,!!da)}
+  return{k:"vote"+t.id+(da?da.id+JSON.stringify(voti[da.id]||{}):"ok")+R,tieni:true,live:{cnt:!vv.length?"Nessun voto da aspettare.":`${chi.size} di ${vv.length} hanno votato`},bar:R?`<div><button class="big ${chi.size<vv.length?"sec":""}" data-a="chiudi" id="chiudi">Mostra i voti</button></div>`:"",h:schermo(x+`<p class="lead" id="cnt"></p>`,!!da)}
  }
  if(S.phase==="results"){
   const h=(S.hist||[]).find(q=>q.id===t.id)||{cast:[]};const top=Math.max(...h.cast.map(c=>c.m));
   return{k:"res"+t.id+R,bar:R?`<div><button class="big" data-a="nuovo">Nuovo turno</button></div>`:"",
-   h:schermo(`<div class="gbadge">🏆</div><p class="kick">${esc(T.nome)}</p><h1>I voti del pubblico</h1><div class="rows cast">${h.cast.map(c=>`<div class="r${c.k&&c.m===top?" on":""}"><span><b>${esc(c.n)}</b><small>${esc(c.r)}</small></span><span>${c.k?media(c.m)+" ★":"Nessun voto"}</span></div>`).join("")}</div><button class="plain" style="margin-top:12px" data-a="classifica">Classifica della serata</button>`)}
+   h:schermo(`<div class="gbadge">🏆</div><p class="kick">${esc(T.nome)}</p><h1>I voti del pubblico</h1><div class="rows cast">${h.cast.map(c=>`<div class="r${c.k&&c.m===top?" on":""}">${av(c.n)}<span><b>${esc(c.n)}</b><small>${esc(c.r)}</small></span><span>${c.k?media(c.m)+" ★":"Nessun voto"}</span></div>`).join("")}</div><button class="plain" style="margin-top:12px" data-a="classifica">Classifica della serata</button>`)}
  }
  return{k:"?",h:schermo("<h1>Un attimo…</h1>")};
 }
@@ -212,17 +245,17 @@ function disegna(){
 function apriSheet(t,h){$("shT").textContent=t;$("shB").innerHTML=h;if(!$("sheet").open)$("sheet").showModal()}
 $("shX").onclick=()=>$("sheet").close();
 $("sheet").onclick=e=>{if(e.target===$("sheet"))$("sheet").close()};
-const url=()=>location.origin+location.pathname+location.search+"#"+codice;
+const url=()=>location.origin+location.pathname+location.search+ancora();
 function menu(){
  const q=qrcode(0,"M");q.addData(url());q.make();const R=regia();
  apriSheet("Invita",`<div class="qr">${q.createSvgTag({cellSize:6,margin:0,scalable:true})}</div><p class="link">Inquadra il codice con la fotocamera</p><button class="big" data-a="copia">Copia il link</button>
- <h2>In studio</h2><div class="rows">${giocatori().map(p=>`<div class="r"><span><b>${esc(p.n)}</b></span><span>${R||p.d===dev?`<button class="plain" data-a="togli" data-p="${esc(p.id)}">Togli</button>`:""}</span></div>`).join("")}</div>
+ <h2>In studio</h2><div class="rows">${giocatori().map(p=>`<div class="r">${av(p.n)}<span><b>${esc(p.n)}</b></span><span>${R||p.d===dev?`<button class="plain" data-a="togli" data-p="${esc(p.id)}">Togli</button>`:""}</span></div>`).join("")}</div>
  <button class="big sec" data-a="agg">Aggiungi chi non ha il telefono</button>
- <p class="link" style="margin-top:12px">Collegamento: ${rete?"attivo ("+rete+" di "+Rete.totale+")":"assente, controlla internet"}</p><h2>Regia</h2>${R?`<p class="unit">La regia è su questo telefono.</p><button class="big sec" data-a="azzera">Azzera voti e classifica</button>`:`<p class="unit">Se il telefono della regia si spegne, puoi continuare tu.</p><button class="big sec" data-a="regia">Prendi la regia</button>`}`)}
+ <p class="link" style="margin-top:12px">Collegamento: ${rete?"attivo ("+rete+" di "+Rete.totale+")":"assente, controlla internet"}</p><h2>Regia</h2>${R?`<p class="unit">La regia è su questo telefono.</p>${S.phase==="lobby"?`<button class="big sec" data-a="quanti">Cambia il numero di giocatori</button>`:""}<button class="big sec" data-a="azzera">Azzera voti e classifica</button>`:`<p class="unit">Se il telefono della regia si spegne, puoi continuare tu.</p><button class="big sec" data-a="regia">Prendi la regia</button>`}`)}
 function classifica(){
- const bl=(t,l)=>`<h2>${t}</h2>${l.length?`<div class="rows">${l.map((x,i)=>`<div class="r${i?"":" on"}"><span><b>${esc(x.n)}</b><small>${x.t===1?"1 volta":x.t+" volte"} in onda</small></span><span>${media(x.m)} ★</span></div>`).join("")}</div>`:`<p class="unit">Ancora nessun voto.</p>`}`;
+ const bl=(t,l)=>`<h2>${t}</h2>${l.length?`<div class="rows">${l.map((x,i)=>`<div class="r${i?"":" on"}">${av(x.n)}<span><b>${esc(x.n)}</b><small>${x.t===1?"1 volta":x.t+" volte"} in onda</small></span><span>${media(x.m)} ★</span></div>`).join("")}</div>`:`<p class="unit">Ancora nessun voto.</p>`}`;
  const w={};for(const h of S?.hist||[])for(const id of h.win||[])w[id]=(w[id]||0)+1;const wl=Object.entries(w).sort((a,b)=>b[1]-a[1]);
- apriSheet("Classifica",(Object.entries(PREMI).map(([k,t])=>[t,podio(c=>c.cat===k)]).filter(x=>x[1].length).map(x=>bl(...x)).join("")||`<p class="unit">Ancora nessun voto.</p>`)+`<h2>Prezzi indovinati</h2>${wl.length?`<div class="rows">${wl.map(([id,n],i)=>`<div class="r${i?"":" on"}"><span><b>${esc(nome(id))}</b></span><span>${n}</span></div>`).join("")}</div>`:`<p class="unit">Il quiz non è ancora uscito.</p>`}`)}
+ apriSheet("Classifica",(Object.entries(PREMI).map(([k,t])=>[t,podio(c=>c.cat===k)]).filter(x=>x[1].length).map(x=>bl(...x)).join("")||`<p class="unit">Ancora nessun voto.</p>`)+`<h2>Prezzi indovinati</h2>${wl.length?`<div class="rows">${wl.map(([id,n],i)=>`<div class="r${i?"":" on"}">${av(nome(id))}<span><b>${esc(nome(id))}</b></span><span>${n}</span></div>`).join("")}</div>`:`<p class="unit">Il quiz non è ancora uscito.</p>`}`)}
 function scegli(){
  const g={};C.tipi.forEach(t=>(g[t.gruppo]=g[t.gruppo]||[]).push(t));
  apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join(""))}
@@ -232,11 +265,13 @@ const pulito=s=>s.trim().replace(/\s+/g," ").slice(0,20);
 const occupato=n=>giocatori().some(p=>p.n.toLowerCase()===n.toLowerCase());
 function aggiungi(n){n=pulito(n);if(!n)return false;if(occupato(n)){toast("C'è già "+n+": aggiungi un'iniziale");return false}
  io=io||{d:dev,ps:[]};io.ps=[...io.ps.filter(p=>!(S?.kick||[]).includes(p.id)),{id:rid(8),n}];entrato=true;salvaIo();sveglia();return true}
+async function entra(f,n){
+ if(f==="crea"){if(!pulito(n))return;codice=rid(12);await collega();S={rev:1,host:dev,phase:"lobby",modo:"caso",used:LS.get("usate")||[],hist:[],played:{},kick:[]};LS.set("s-"+codice,S);Rete.manda("stato",S);aggiungi(n)}
+ else if(aggiungi(n)&&f==="agg"){$("sheet").close();toast(pulito(n)+" è in studio")}}
 let wl=null;async function sveglia(){try{if(!wl||wl.released)wl=await navigator.wakeLock?.request("screen")}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&entrato)sveglia()});
 document.addEventListener("submit",async e=>{e.preventDefault();const f=e.target.dataset.f,i=e.target.querySelector("input");
- if(f==="crea"){const n=i.value;codice=rid(12);await collega();S={rev:1,host:dev,phase:"lobby",modo:"caso",used:LS.get("usate")||[],hist:[],played:{},kick:[]};LS.set("s-"+codice,S);Rete.manda("stato",S);aggiungi(n);menu()}
- else if(f==="entra"||f==="agg"){if(aggiungi(i.value)&&f==="agg"){$("sheet").close();toast("Aggiunto in studio")}}
+ if(f==="crea"||f==="entra"||f==="agg")entra(f,i.value);
  else if(f==="prezzo"){const v=+i.value.replace(/[^\d]/g,"");if(!v)return toast("Scrivi un numero");const g=io.g?.t===S.turn.id?io.g.v:{};io.g={t:S.turn.id,v:{...g,[e.target.dataset.p]:v}};salvaIo()}
 });
 document.addEventListener("input",e=>{if(e.target.id==="prezzo"){const n=e.target.value.replace(/\D/g,"").slice(0,12);e.target.value=n?Number(n).toLocaleString("it-IT",{useGrouping:"always"}):"";bozza[e.target.form.dataset.p]=e.target.value}});
@@ -250,15 +285,18 @@ const A={
  premio:b=>{if(S.premi.i===+b.dataset.i)salvaS({premi:{...S.premi,i:S.premi.i+1}})},
  stella:b=>{const p=b.dataset.p;voti[p]={...(voti[p]||{}),[b.dataset.i]:+b.dataset.n};disegna()},
  invia:b=>{const p=b.dataset.p,v=io.v?.t===S.turn.id?io.v.v:{};io.v={t:S.turn.id,v:{...v,[p]:voti[p]}};salvaIo()},
- menu,classifica,
+ num:b=>{const primo=!(S.hist||[]).length&&S.num===undefined;salvaS({num:+b.dataset.v});$("sheet").open&&$("sheet").close();if(primo&&+b.dataset.v!==1)menu()},
+ quanti:()=>{$("sheet").close();S.num=undefined;disegna()},
+ menu,classifica,sono:b=>entra(b.dataset.f,bello(b.dataset.n)),scrivi:()=>{scrivi=true;disegna()},
  riprendi:async()=>{codice=LS.get("codice");await collega();disegna()},
- agg:()=>{apriSheet("Aggiungi",`<p class="unit">Giocherà da questo telefono: quando tocca a lui, passaglielo.</p><form data-f="agg"><input id="nome2" maxlength="20" aria-label="Nome" placeholder="Nome" required><button class="big">Aggiungi</button></form>`)},
+ agg:()=>{apriSheet("Aggiungi",`<p class="unit">Giocherà da questo telefono: quando tocca a lui, passaglielo.</p>${Object.keys(FOTO).length?facce("agg")+`<p class="unit">Oppure scrivi un altro nome.</p>`:""}<form data-f="agg"><input id="nome2" maxlength="20" aria-label="Nome" placeholder="Nome" required><button class="big">Aggiungi</button></form>`)},
  copia:async()=>{try{await navigator.clipboard.writeText(url());toast("Link copiato")}catch(e){toast("Tieni premuto l'indirizzo in alto per copiarlo")}},
  togli:b=>{const p=b.dataset.p;if(regia())salvaS({kick:[...(S.kick||[]),p]});else{io.ps=io.ps.filter(x=>x.id!==p);salvaIo()}menu()},
  azzera:b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Tocca ancora per confermare";return}salvaS({hist:[],played:{},phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
  regia:b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Tocca ancora per confermare";return}salvaS({host:dev});$("sheet").close();toast("Ora la regia è tua")}
 };
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b)});
-addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(h&&h!==codice)location.reload()});
+addEventListener("hashchange",()=>{const h=pezzi()[0];if(h&&h!==codice)location.reload()});
+caricaFoto();
 if(codice)collega().then(disegna);
 disegna();
