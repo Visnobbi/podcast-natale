@@ -1,6 +1,13 @@
 // PREMI SPECIALI: solo testi. Le motivazioni sono inventate, con tanto affetto.
 // "kpop" e "spazio" vanno solo a chi è indicato nei dati cifrati (foto.bin).
 window.PREMI_SPECIALI={
+ruoli:{
+narratore:["Ha fatto sembrare drammatica perfino una virgola.","Con quella voce potrebbe leggere le istruzioni della lavatrice e ci commuoveremmo lo stesso.","Le sue pause erano così lunghe che qualcuno ha fatto in tempo a prendere il torrone.","Ha tenuto tutti col fiato sospeso. Uno di noi sta ancora aspettando di respirare."],
+presentatore:["Ha condotto con tale sicurezza che ormai crediamo a tutto quello che ha detto.","Tre reti nazionali hanno chiamato. Avevano sbagliato numero, ma hanno chiamato.","Ha dato notizie assurde con la faccia di chi legge le previsioni del traffico.","Ha gestito la diretta meglio di come si gestisce una tavolata alla Vigilia."],
+testimone:["Non c'era, non ha visto niente, eppure ci abbiamo creduto tutti.","Ha testimoniato con una precisione sospetta. La giuria preferisce non fare domande.","Il suo racconto ha chiuso il caso. E poi ne ha aperti altri tre.","Ha detto tutta la verità, nient'altro che la verità, e qualche dettaglio di troppo."],
+protagonista:["Un'immersione nella parte così profonda che aspettiamo ancora il ritorno in superficie.","Hollywood è avvisata: può mandare la limousine, meglio se con il panettone a bordo.","Ha preso una storia assurda e l'ha resa credibile. Questo ci preoccupa un po'.","Ha vissuto ogni battuta come se ci fosse di mezzo l'ultima fetta di pandoro."],
+"non protagonista":["Aveva poche battute e le ha fatte sembrare un colossal.","Ha rubato la scena e non intende restituirla.","La dimostrazione che non esistono piccole parti, solo grandi cene.","Due battute, uno sguardo, e il podcast non è più lo stesso."]
+},
 altri:[
 ["Premio della critica Cristiano Malgioglio","Tesoro, non hai recitato: hai sofferto, e noi con te."],
 ["Premio Stellare Valeria Marini","Per aver brillato anche quando non era il tuo turno. Stellare!"],
@@ -28,7 +35,7 @@ spazio:[
 ["Premio Samantha Cristoforetti","Per aver mantenuto la calma anche quando lo studio era in orbita."],
 ["Premio Luca Parmitano","Per una passeggiata spaziale tra le battute, senza mai perdere il cavo."],
 ["Premio Neil Armstrong","Un piccolo passo per te, un grande passo per il podcast."],
-["Premio Jurij Gagarin","Per essere partito per primo, senza sapere bene dove si andava."],
-["Premio Buzz Aldrin","Per essere atterrato in piedi, verso l'infinito e oltre il panettone."]
+["Premio Jurij Gagarin","Per la partenza coraggiosa, senza sapere bene dove si andava."],
+["Premio Buzz Aldrin","Per l'atterraggio in piedi, verso l'infinito e oltre il panettone."]
 ]
 };
