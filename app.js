@@ -101,9 +101,12 @@ function segnaTurno(){const t=S.turn;if(!t.conta)return {};
 // nel TG il conduttore resta, inviato e intervistato cambiano a ogni notizia: cast = conduttore, poi due posti per notizia.
 // I turni iniziati con la versione vecchia hanno solo tre posti e continuano a funzionare.
 const lungo=()=>S.turn.tipo==="tg"&&S.turn.cast.length>3;
-const ruoloDi=i=>lungo()&&i?(i-1)%2+1:i;
+const ruoloDi=i=>S.turn.cast[i]?.i??(lungo()&&i?(i-1)%2+1:i);
 const notiziaDi=i=>(i-1)>>1;
 const attivo=(i,k)=>!lungo()||!i||notiziaDi(i)===k;
+// nei trailer recitano tutti: con più giocatori si aggiungono personaggi e battute (campo "min" nei testi)
+const esiste=(x,n)=>!(x>n);
+const partiTrailer=(st,n)=>{const b=Math.min(...st.personaggi.map(p=>p.min||0));n=Math.max(n,b);return st.personaggi.map((p,i)=>({...p,i})).filter(p=>esiste(p.min,n))};
 function castTg(gg,n){
  const ultimo=(S.hist||[]).findLast(h=>h.tipo==="tg")?.cast[0]?.pid,mix=mescola(gg);
  const c0=mix.find(p=>p.id!==ultimo)||mix[0],posto=(p,r,cat,chi="")=>({r,chi,cat,pid:p.id,n:p.n});
@@ -118,19 +121,22 @@ function castTg(gg,n){
  }
  return o}
 function scegliCast(tipo,segs){
- const parti=tipo==="tg"?Array(1+2*segs.length).fill(0):STORIE[segs[0]].personaggi;
+ let parti=tipo==="tg"?Array(1+2*segs.length).fill(0):tipo==="trailer"?null:STORIE[segs[0]].personaggi;
  // va in onda chi ha giocato meno; a parità, chi non era in onda nel turno prima; poi decide il caso
  const pl=presenze(),prima=new Set(S.ult||[]),np=S.np||{};
  // chi non è collegato da un po' non viene estratto; rientra da solo quando torna
  const tutti=giocatori(),qui=tutti.filter(p=>silenzio(p.d)<=MUTO.estrazione);
  const fila=mescola(qui.length?qui:tutti).sort((a,b)=>pl[a.id]-pl[b.id]||prima.has(a.id)-prima.has(b.id));
+ if(!parti)parti=partiTrailer(STORIE[segs[0]],fila.length);
  let scelti=fila.slice(0,parti.length);
  if(tipo==="tg")return castTg(scelti,segs.length);
  // se siete meno dei personaggi, le parti in più vanno a chi finora ne ha avute meno
  if(scelti.length){const giro=mescola(scelti).sort((a,b)=>(np[a.id]||0)-(np[b.id]||0));for(let i=0;scelti.length<parti.length;i++)scelti.push(giro[i%giro.length])}
  scelti=mescola(scelti);
+ // qualche ruolo è scritto apposta per una persona: se c'è, è suo
+ parti.forEach((x,i)=>{if(!x.per)return;const j=scelti.findIndex(p=>DEDICATI[chiaveNome(p.n)]===x.per);if(j>=0)[scelti[i],scelti[j]]=[scelti[j],scelti[i]]});
  if(tipo==="prezzo"&&fila.length===1)scelti=[null]; // da soli si gioca a indovinare
- return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p?p.id:null,n:p?p.n:"Posto libero"}});
+ return parti.map((x,i)=>{const p=scelti[i%scelti.length];return {...(x.i!=null?{i:x.i}:{}),r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:tipo==="prezzo"?"presentatore":["narratore","protagonista","testimone"][i]||"non protagonista",pid:p?p.id:null,n:p?p.n:"Posto libero"}});
 }
 function vai(tipo){
  if(!giocatori().length)return;
@@ -142,9 +148,13 @@ function vai(tipo){
  const cast=scegliCast(tipo,segs),played=presenze();
  // chi era via non deve recuperare tutti insieme i turni persi
  const qui=giocatori().filter(p=>silenzio(p.d)<=MUTO.estrazione).map(p=>played[p.id]);if(qui.length){const m=Math.min(...qui);for(const p of giocatori())if(silenzio(p.d)>MUTO.estrazione)played[p.id]=Math.max(played[p.id],m)}
- salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast,conta:true}});nuovoTurno();disegna();
+ salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast,conta:true,...(tipo==="trailer"?{quanti:new Set(cast.map(c=>c.pid)).size}:{})}});nuovoTurno();disegna();
 }
 function battute(){const t=S.turn,o=[];t.segs.forEach((id,k)=>{const s=STORIE[id];if(!s)return;for(const [r,x] of s.righe)o.push({k,r:lungo()&&r?r+2*k:r,x})});return o}
+// il copione intero di un trailer, con le indicazioni di scena, solo per i personaggi presenti
+function copione(){const t=S.turn,st=STORIE[t.segs[0]],n=Math.max(t.quanti||0,Math.min(...st.personaggi.map(p=>p.min||0))),o=[];
+ st.righe.forEach(([r,x,m],j)=>{for(const [q,y,mm] of st.regia||[])if(q===j&&esiste(mm,n))o.push({scena:y});
+  const c=t.cast.findIndex(c=>c.i===r);if(c>=0&&esiste(m,n))o.push({r:c,x})});return o}
 function punto(){let a={l:0,s:0};for(const d of docs())if(d.a&&d.a.t===S.turn.id&&d.a.s>a.s)a=d.a;return a}
 function muovi(da,passo){const p=punto();if(p.l!==da)return;io.a={t:S.turn.id,l:Math.max(0,Math.min(da+passo,battute().length)),s:p.s+1};salvaIo()}
 function prezzi(){const o={},ok=new Set(giocatori().map(p=>p.id));for(const d of docs())if(d.g?.t===S.turn.id)for(const [k,v] of Object.entries(d.g.v))if(ok.has(k)&&k!==S.turn.cast[0].pid)o[k]=+v;return o}
@@ -197,7 +207,7 @@ function nuovoTurno(){
  const t=S?.turn;if(!t||t.id===visto)return;visto=t.id;bozza={};voti={};stelle=null;note={};
  if(S.phase!=="cast"||!entrato){anim=null;return}
  clearTimeout(nuovoTurno.t);
- const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>["nome"+i,1900])];let k=0;
+ const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(t.tipo==="trailer"?[]:lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>["nome"+i,1900])];let k=0;
  const avanti=()=>{if(k>=passi.length||S.turn?.id!==t.id){anim=null;disegna();return}const [n,ms]=passi[k++];anim={t:t.id,n};disegna();nuovoTurno.t=setTimeout(avanti,ms)};avanti();
 }
 function giraRullo(){
@@ -262,21 +272,25 @@ function vista(){
    const n=C.tipi.length,k=C.tipi.findIndex(x=>x.id===t.tipo),seq=[];for(let i=0;i<34;i++)seq.push(C.tipi[(((k-31+i)%n)+n)%n]);
    return{k:"spin"+t.id,dopo:giraRullo,h:schermo(`<p class="kick">Che cosa va in onda?</p><h1>Gira la ruota…</h1><div class="reel"><ul id="rullo">${seq.map(x=>`<li><i>${x.icona}</i>${esc(x.nome)}</li>`).join("")}</ul></div>`)}
   }
-  const cap=badge(T)+`<p class="kick">${esc(T.gruppo)}</p><h1>${esc(T.nome)}</h1>`;
+  const cap=badge(T)+`<p class="kick">${esc(T.gruppo)}</p><h1>${esc(t.tipo==="trailer"?STORIE[t.segs[0]].titolo:T.nome)}</h1>`;
   const fino=a==="ruoli"?-1:a.startsWith("nome")?+a.slice(4):99;
   return{k:"cast"+t.id+a+R,dopo:fino>=0&&fino<99?()=>giraNome(fino):null,
    bar:R&&fino===99?`<div class="two"><button class="sec" data-a="annulla">Annulla</button><button class="big" data-a="onda">In onda!</button></div>`:"",
-   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?"Ecco chi va in onda.":"E in studio ci sarà…"}</p><div class="rows cast">${(lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.slice(1+2*j,3+2*j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b></span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
+   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?t.tipo==="trailer"&&gg.every(p=>t.cast.some(c=>c.pid===p.id))?"Recitate tutti. Ecco le parti.":"Ecco chi va in onda.":"E in studio ci sarà…"}</p><div class="rows cast">${(lungo()?t.cast.slice(0,1):t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.slice(1+2*j,3+2*j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b></span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
  }
  if(S.phase==="air"){
   const B=battute(),p=punto(),l=Math.min(p.l,B.length),b=B[l],k=b?b.k:t.segs.length-1,st=STORIE[t.segs[k]],mie=new Set(miei().map(x=>x.id));
-  const sono=t.cast.some(c=>mie.has(c.pid)),chi=b&&t.cast[b.r],libero=b&&!gg.some(q=>q.id===chi.pid),via=b&&!libero&&R&&assente(chi.pid),posto=via&&sost.t===t.id&&sost.p.includes(chi.pid),tocca=b&&(mie.has(chi.pid)||(libero&&R)||posto);
+  const sono=t.cast.some(c=>mie.has(c.pid)),chi=b&&t.cast[b.r],libero=b&&!gg.some(q=>q.id===chi.pid),via=b&&!libero&&R&&assente(chi.pid),posto=via&&sost.t===t.id&&sost.p.includes(chi.pid),tocca=b&&(mie.has(chi.pid)||(libero&&R)||posto)&&t.tipo!=="trailer";
   // prima delle battute: chi interpreta un personaggio vede la sua scheda, una per personaggio
   const nuova=b&&t.cast.findIndex((c,i)=>attivo(i,k)&&mie.has(c.pid)&&!viste().includes(kScheda(i,k)));
   if(b&&nuova>=0){
    const c=t.cast[nuova],q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
    const altre=t.cast.some((x,i)=>i!==nuova&&attivo(i,k)&&mie.has(x.pid)&&!viste().includes(kScheda(i,k)));
    return{k:"sei"+t.id+k+nuova+altre+tocca+R,leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
+  if(t.tipo==="trailer"){
+   const mio=i=>mie.has(t.cast[i].pid);
+   return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",
+    h:schermo(`<p class="kick">${esc(T.nome)}${st.genere?" · "+esc(st.genere):""}</p><h1>${esc(st.titolo)}</h1><p class="lead">${sono?"Le tue battute sono in blu. ":""}Provate una volta, poi filmate con un telefono. Le righe con la 🎬 dicono che cosa fare.</p><div class="copione">${copione().map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`,1)}}
   if(tocca){
    const q=parte(chi,b.r,st);
    return{k:"leggi"+t.id+l+R+posto,dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%5}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&!b.r?`<div class="titolo"><small>${esc(st.rubrica)}</small><b>${esc(st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div><button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
@@ -387,7 +401,7 @@ const A={
  premiazione:b=>{if(chiedi(b,"Tocca ancora: iniziano i premi"))return;$("sheet").close();salvaS({phase:"premi",premi:{l:preparaPremi(),i:0}})},
  regiaMenu:menuRegia,
  rifai:b=>{if(chiedi(b,"Tocca ancora: si riparte da capo"))return;const t=S.turn;$("sheet").close();
-  salvaS({phase:"air",hist:(S.hist||[]).filter(h=>h.id!==t.id),turn:{id:rid(8),ts:Date.now(),caso:false,tipo:t.tipo,segs:t.segs,cast:t.cast,conta:!!t.conta}});nuovoTurno();disegna()},
+  salvaS({phase:"air",hist:(S.hist||[]).filter(h=>h.id!==t.id),turn:{id:rid(8),ts:Date.now(),caso:false,tipo:t.tipo,segs:t.segs,cast:t.cast,quanti:t.quanti||0,conta:!!t.conta}});nuovoTurno();disegna()},
  salta:b=>{if(chiedi(b,"Tocca ancora per saltarlo"))return;$("sheet").close();salvaS({phase:"lobby"})},
  sorteggia:()=>{$("sheet").close();vai()},
  termina:b=>{if(chiedi(b,"Tocca ancora per terminare"))return;$("sheet").close();salvaS({phase:"fine"})},
