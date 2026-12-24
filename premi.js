@@ -8,6 +8,7 @@ testimone:["Non c'era, non ha visto niente, eppure ci abbiamo creduto tutti.","H
 protagonista:["Un'immersione nella parte così profonda che aspettiamo ancora il ritorno in superficie.","Hollywood è avvisata: può mandare la limousine, meglio se con il panettone a bordo.","Ha preso una storia assurda e l'ha resa credibile. Questo ci preoccupa un po'.","Ha vissuto ogni battuta come se ci fosse di mezzo l'ultima fetta di pandoro."],
 "non protagonista":["Aveva poche battute e le ha fatte sembrare un colossal.","Ha rubato la scena e non intende restituirla.","La dimostrazione che non esistono piccole parti, solo grandi cene.","Due battute, uno sguardo, e il podcast non è più lo stesso."]
 },
+prezzi:["Ok, il prezzo è giusto! E anche il tono con cui l'hai detto.","Un fiuto per i prezzi che al supermercato fa tremare i cartellini.","Cento, cento, cento! La ruota non c'era, ma l'abbiamo sentita girare.","Sa quanto costa tutto, tranne il cenone. Quello è meglio non dirlo."],
 altri:[
 ["Premio della critica Cristiano Malgioglio","Tesoro, non hai recitato: hai sofferto, e noi con te."],
 ["Premio Stellare Valeria Marini","Per aver brillato anche quando non era il tuo turno. Stellare!"],
