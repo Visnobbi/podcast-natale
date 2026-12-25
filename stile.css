@@ -130,3 +130,4 @@ dialog.sheet[open]{display:flex;flex-direction:column;animation:up .25s ease-out
 .stacco{border:0;border-top:1px solid var(--line,#38383a);margin:36px 0 28px}.altri{margin:32px 0 12px}
 .cast .trail{display:block;padding-block:12px}.cast .trail>.due{align-items:stretch;padding:8px 0 0}.trail .due small{flex:1;font-size:15px}
 .cast .trail>.due{max-width:none;width:100%}.trail .due>span{width:100%}.trail .due small{text-align:left}
+.kick.tipo{font-size:20px;color:var(--blue)}
