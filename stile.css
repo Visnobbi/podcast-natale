@@ -131,3 +131,6 @@ dialog.sheet[open]{display:flex;flex-direction:column;animation:up .25s ease-out
 .cast .trail{display:block;padding-block:12px}.cast .trail>.due{align-items:stretch;padding:8px 0 0}.trail .due small{flex:1;font-size:15px}
 .cast .trail>.due{max-width:none;width:100%}.trail .due>span{width:100%}.trail .due small{text-align:left}
 .kick.tipo{font-size:20px;color:var(--blue)}
+.lampo{position:fixed;inset:0;z-index:30;background:#fff;opacity:0;pointer-events:none;animation:lampo 1.2s ease-in-out}
+@keyframes lampo{0%,50%,100%{opacity:0}20%,70%{opacity:.85}}
+@media(prefers-reduced-motion:reduce){.lampo{animation:lampo1 1.2s ease-in-out}}@keyframes lampo1{0%,100%{opacity:0}50%{opacity:.4}}

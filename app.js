@@ -29,20 +29,37 @@ async function caricaFoto(){
   for(const n in o.foto)FOTO[n]=URL.createObjectURL(new Blob([Uint8Array.from(atob(o.foto[n]),c=>c.charCodeAt(0))],{type:"image/jpeg"}));
   DEDICATI=o.dedicati||{};kPrima=null;disegna()}catch(e){}
 }
-// sigle: cifrate come le foto, suonano solo sul telefono della regia. Il nome è quello della rubrica (anche del TG).
-// Si usa un solo lettore: su iPhone, dopo il primo tocco, può cambiare brano da solo
-const SUONI={},lettore=new Audio();let suonoDa=-1,ultimoSuono="";
+// sigle: cifrate come le foto. Il nome è quello della rubrica (anche del TG). La regia dà il via con un messaggio
+// "m" e tutti i telefoni partono alla stessa ora. Un solo lettore: i browser lo sbloccano con un tocco, poi può cambiare brano
+const SUONI={},lettore=new Audio(),scarto={};let ultimoSuono="",viaSuono="",attesa=0,sbloccato=false;
+const MUTO_WAV="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+addEventListener("click",()=>{if(sbloccato||!lettore.paused)return;sbloccato=true;if(!lettore.src||!inTempo())lettore.src=MUTO_WAV;
+ const p=lettore.play();p&&p.then(()=>{if(lettore.src===MUTO_WAV)lettore.pause()}).catch(e=>{if(e.name==="NotAllowedError")sbloccato=false})},true);
 async function caricaSuoni(){if(!CHIAVE)return;
  try{const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("suoni|"+CHIAVE)),k=await crypto.subtle.importKey("raw",h,"AES-GCM",false,["decrypt"]);
   const b=new Uint8Array(await (await fetch("suoni.bin")).arrayBuffer());
   const o=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},k,b.slice(12))));
   for(const n in o)SUONI[n]=URL.createObjectURL(new Blob([Uint8Array.from(atob(o[n]),c=>c.charCodeAt(0))],{type:"audio/mpeg"}))}catch(e){}}
-function suona(n,l=0){if(!SUONI[n])return;suonoDa=l;lettore.src=SUONI[n];lettore.play().catch(()=>{})}
-// nel TG ogni rubrica può avere la sua musica, che parte alla prima battuta della notizia e si ferma alla seconda
-function musica(B,l){const b=B[l],t=S.turn;
- if(!lettore.paused&&l!==suonoDa)lettore.pause();
- if(t.tipo!=="tg"||!b||b.k<0||!t.segs[b.k]||B[l-1]?.k===b.k)return;
- const id=t.id+b.k;if(ultimoSuono===id)return;ultimoSuono=id;suona(STORIE[t.segs[b.k]].rubrica.toLowerCase(),l)}
+// Le sigle girano in loop: quella della rubrica dall'estrazione a "In onda!" (l = -1), quella di una notizia del TG
+// sulla sua prima battuta (l), finché chi legge non attacca. "suono" è la musica in corso, anche se suona solo in regia
+const ANTICIPO=800;let suono=null;
+function suona(n,l=-1){if(!SUONI[n])return;const m={id:rid(8),d:dev,t:S.turn.id,n,l,at:Date.now()+ANTICIPO,solo:S.musica==="regia"};Rete.manda("m",m);esegui(m)}
+function zitti(){const m={id:rid(8),d:dev,stop:1};Rete.manda("m",m);esegui(m)}
+function esegui(m){
+ if(m.id===viaSuono)return;viaSuono=m.id;clearTimeout(attesa);if(m.stop){suono=null;sfuma();disegna();return}
+ suono=m;disegna();if(m.solo&&m.d!==dev)return;
+ // "scarto" corregge gli orologi diversi; chi riceve in ritardo entra a brano iniziato
+ const manca=m.at+(m.d===dev?0:scarto[m.d]??0)-Date.now(),via=Date.now()+Math.min(manca,3000);if(!SUONI[m.n]||document.hidden)return;
+ const parti=()=>{if(suono!==m||!inTempo())return;clearInterval(sfuma.t);sfuma.t=0;lettore.volume=1;lettore.loop=true;lettore.src=SUONI[m.n];const t=(Date.now()-via)/1000;
+  if(t>.15)lettore.onloadedmetadata=()=>{lettore.onloadedmetadata=null;lettore.currentTime=((Date.now()-via)/1000)%lettore.duration};
+  lettore.play().catch(e=>{if(e.name!=="NotAllowedError")return;sbloccato=false;toast("Tocca lo schermo per sentire le sigle")})};
+ if(manca>0)attesa=setTimeout(parti,Math.min(manca,3000));else parti()}
+// su iPhone il volume non si può cambiare da una pagina: lì la musica si ferma e basta
+function sfuma(){if(lettore.paused||lettore.src===MUTO_WAV||sfuma.t)return;lettore.volume=.9;const fine=()=>{clearInterval(sfuma.t);sfuma.t=0;lettore.pause();lettore.volume=1};
+ if(lettore.volume===1)return fine();sfuma.t=setInterval(()=>{if(lettore.volume>.1)lettore.volume=Math.max(0,lettore.volume-.09);else fine()},100)}
+const inTempo=()=>!!suono&&S?.turn?.id===suono.t&&(suono.l<0?S.phase==="cast":S.phase==="air"&&punto().l===suono.l);
+function fermaMusica(){if(suono&&!inTempo()&&Date.now()>suono.at+(scarto[suono.d]??0)-200){suono=null;sfuma()}}
+function musica(n,id,l){if(ultimoSuono===id)return;ultimoSuono=id;setTimeout(()=>suona(n,l))} // fuori dal disegno della schermata
 const bello=n=>n[0].toUpperCase()+n.slice(1);
 // elenco delle facce: si tocca la propria invece di scrivere il nome
 function facce(f){const pr=new Set(giocatori().map(p=>chiaveNome(p.n)));
@@ -72,7 +89,8 @@ function battito(){
 const piuNuovo=(a,b)=>(a.e||0)!==(b.e||0)?(a.e||0)>(b.e||0):a.host!==b.host?a.host<b.host:a.rev>b.rev;
 function ricevi(t,o,vivo){
  if(!o||typeof o!=="object")return;
- if(t.startsWith("b/")){const d=t.slice(2);if(d!==dev&&o.d===d)visti[d]=Math.max(visti[d]||0,vivo?Date.now():Math.min(Date.now(),+o.ora||0));return}
+ if(t==="m"){if(vivo&&entrato&&(o.stop||o.d===S?.host))esegui(o);return}
+ if(t.startsWith("b/")){const d=t.slice(2);if(vivo&&+o.ora&&d!==dev)scarto[d]=Math.min(scarto[d]??1/0,Date.now()-o.ora);if(d!==dev&&o.d===d)visti[d]=Math.max(visti[d]||0,vivo?Date.now():Math.min(Date.now(),+o.ora||0));return}
  if(vivo&&t.startsWith("p/"))visti[t.slice(2)]=Date.now();
  if(t==="stato"){
   if(!S||piuNuovo(o,S)){S=o;LS.set("s-"+codice,S);aggiorna();nuovoTurno();disegna()}
@@ -268,7 +286,13 @@ function giraNome(i){
 let tLetto=0;
 function adatta(nuovo=true){const c=$("testo");if(!c)return;const p=c.firstElementChild;let a=18,b=68;
  while(b-a>1){const m=(a+b)>>1;p.style.fontSize=m+"px";if(p.offsetHeight<=c.clientHeight-(parseFloat(getComputedStyle(c).paddingTop)*2+2)&&p.scrollWidth<=p.clientWidth)a=m;else b=m}
- p.style.fontSize=a+"px";if(nuovo===true){tLetto=Date.now();navigator.vibrate?.(120)}}
+ p.style.fontSize=a+"px";if(nuovo===true)tLetto=Date.now()}
+// tocca a te: il telefono vibra; dove il browser non lo permette (iPhone) lo schermo lampeggia due volte
+let avvisato="";
+function avvisa(B,l,chi){const id=S.turn.id+l;if(avvisato===id)return;avvisato=id;
+ if(l&&S.turn.cast[B[l-1].r]?.pid===chi.pid)return; // ha appena letto la stessa persona
+ if(navigator.vibrate&&!/iPhone|iPad/.test(navigator.userAgent)){navigator.vibrate([300,120,300]);return}
+ const d=document.createElement("div");d.className="lampo";document.body.append(d);setTimeout(()=>d.remove(),1300)}
 addEventListener("resize",()=>adatta(false));
 function coriandoli(){if(FERMO)return;const d=document.createElement("div");d.className="cor";d.innerHTML=Array.from({length:44},(_,i)=>`<i style="left:${Math.random()*100}%;background:${["#2997ff","#5e5ce6","#ffd60a","#f5f5f7"][i%4]};animation-delay:${Math.random()*.7}s;animation-duration:${2.2+Math.random()*1.6}s"></i>`).join("");document.body.append(d);setTimeout(()=>d.remove(),4800)}
 
@@ -316,6 +340,7 @@ function vista(){
    const n=C.tipi.length,k=C.tipi.findIndex(x=>x.id===t.tipo),seq=[];for(let i=0;i<34;i++)seq.push(C.tipi[(((k-31+i)%n)+n)%n]);
    return{k:"spin"+t.id,dopo:giraRullo,h:schermo(`<p class="kick">Che cosa va in onda?</p><h1>Gira la ruota…</h1><div class="reel"><ul id="rullo">${seq.map(x=>`<li><i>${x.icona}</i>${esc(x.nome)}</li>`).join("")}</ul></div>`)}
   }
+  if(R)musica(t.tipo,t.id,-1); // dopo la ruota, per non svelare la rubrica
   // una sola storia: tipologia e titolo. TG e coppie ne hanno tante: i titoli sono nelle righe
   const una=t.segs.length===1,cap=`<p class="kick tipo">${esc(una?T.nome:T.gruppo)}</p><h1>${esc(una?STORIE[t.segs[0]].titolo:T.nome)}</h1>`;
   const fino=a==="ruoli"?-1:a.startsWith("nome")?+a.slice(4):99;
@@ -332,7 +357,9 @@ function vista(){
    const c=t.cast[nuova],st=notizia(c.g??k),q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
    const altre=t.cast.some((x,i)=>i!==nuova&&attivo(i,k)&&mie.has(x.pid)&&!viste().includes(kScheda(i,k)));
    return{k:"sei"+t.id+k+nuova+altre+tocca+R,leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
-  if(R)musica(B,l);
+  // nel TG ogni notizia può avere la sua musica, sulla prima battuta
+  if(R&&t.tipo==="tg"&&b&&t.segs[b.k]&&B[l-1]?.k!==b.k)musica(st.rubrica.toLowerCase(),t.id+b.k,l);
+  if(tocca)avvisa(B,l,chi);
   if(filmato(t)){
    const due=t.tipo==="coppie",mio=i=>mie.has(t.cast[i].pid),gr=due?[...new Set(t.cast.filter(c=>mie.has(c.pid)).map(c=>c.g))]:[0];
    const testo=g=>`<div class="copione">${copione(g).map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`;
@@ -342,7 +369,7 @@ function vista(){
    return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",h:schermo(h,1)}}
   if(tocca){
    const q=parte(chi,b.r,st);
-   return{k:"leggi"+t.id+l+R+posto,dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%5}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&ruoloDi(b.r)<2?`<div class="titolo"><small>${esc(b.capo?.[0]||st.rubrica)}</small><b>${esc(b.capo?.[1]||st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div><button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
+   return{k:"leggi"+t.id+l+R+posto+!!(suono&&suono.l===l),dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%5}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&ruoloDi(b.r)<2?`<div class="titolo"><small>${esc(b.capo?.[0]||st.rubrica)}</small><b>${esc(b.capo?.[1]||st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div>${suono&&suono.l===l?`<button class="big ok" data-a="attacca">Ferma la musica e leggo</button>`:`<button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>`}${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
   let h=`<p class="kick">${esc(T.nome)}${st.rubrica?" · "+esc(st.rubrica):""}</p><h1>${esc(st.titolo)}</h1>`;
   let x="",live={};
   if(b){if(via)x=`<div class="card"><h2>Il telefono di ${esc(chi.n)} non risponde</h2><p class="next">Puoi leggere tu le sue battute. Quando torna, riprende da sé.</p></div>`;x+=`<div class="card"><h2 class="fila">${av(chi.n,"m")}${libero?esc(parte(chi,b.r,st).r)+": legge la regia":esc(chi.n)+(t.cast.filter(c=>c.pid===chi.pid).length>1?" fa "+esc(parte(chi,b.r,st).r):" ha la parola")}</h2>`;
@@ -383,7 +410,7 @@ function vista(){
 }
 let kPrima=null,barPrima=null;
 function disegna(){
- const v=vista();
+ const v=vista();fermaMusica();
  if(v.k!==kPrima){const y=scrollY,stesso=v.tieni&&String(kPrima).slice(0,12)===v.k.slice(0,12);kPrima=v.k;$("app").innerHTML=v.h;scrollTo(0,stesso?y:0);v.dopo&&v.dopo()}
  for(const i in v.live||{}){const e=$(i);if(e)e.textContent=v.live[i]}
  $("app").classList.toggle("pieno",!!v.leggi);const mr=!!(!v.leggi&&entrato&&regia()&&miei().length&&v.k!=="num");$("hm").hidden=!mr;document.body.classList.toggle("reg",mr);
@@ -404,9 +431,10 @@ function menu(){
  <p class="link" style="margin-top:12px">Collegamento: ${rete?"attivo ("+rete+" di "+Rete.totale+")":"assente, controlla internet"}</p><h2>Regia</h2>${R?`<p class="unit">La regia è su questo telefono.</p>${S.phase==="lobby"?`<button class="big sec" data-a="quanti">Cambia il numero di giocatori</button>`:""}<button class="big sec" data-a="regiaMenu">Apri il menu della regia</button>`:`<p class="unit">Se il telefono della regia si spegne, puoi continuare tu.</p><button class="big sec" data-a="regia">Prendi la regia</button>`}`)}
 function menuRegia(){
  if(!regia())return;const giro=S.turn&&!["lobby","premi","fine"].includes(S.phase),T=giro&&TIPI[S.turn.tipo],V=(a,t,c="sec")=>`<button class="big ${c}" data-a="${a}">${t}</button>`;
- apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${V("scegli","Cambia rubrica")}${V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",lettore.paused?"Suona la sigla":"Ferma la musica"):""}`
+ apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${V("scegli","Cambia rubrica")}${V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",!suono?"Suona la sigla":"Ferma la musica"):""}`
   :`<h2>Prossimo turno</h2>${V("scegli","Scegli la rubrica")}${V("sorteggia","Sorteggia la rubrica")}`)
  +`<h2>Giocatori</h2>${V("menu","Invita, aggiungi o togli")}${giro?"":V("quanti","Cambia il numero di giocatori")}
+ ${Object.keys(SUONI).length?`<h2>Sigle</h2>${V("dovesuona",S.musica==="regia"?"Suonano solo qui: passa a tutti i telefoni":"Suonano su tutti i telefoni: passa solo a questo")}`:""}
  <h2>Partita</h2>${V("classifica","Classifica")}${(S.hist||[]).length&&S.phase!=="premi"?V("premiazione","Vai alla premiazione"):""}${S.phase==="fine"?V("nuovo","Riprendi la partita"):V("termina","Termina la partita")}${V("azzera","Nuova partita da zero")}`)}
 function classifica(){
  const bl=(t,l)=>`<h2>${t}</h2>${l.length?`<div class="rows">${l.map((x,i)=>`<div class="r${i?"":" on"}">${av(x.n)}<span><b>${esc(x.n)}</b><small>${x.t===1?"1 volta":x.t+" volte"} in onda</small></span><span>${media(x.m)} ★</span></div>`).join("")}</div>`:`<p class="unit">Ancora nessun voto.</p>`}`;
@@ -443,7 +471,8 @@ const prendiRegia=()=>{salvaS({host:dev,e:(S.e||0)+1});toast("Ora la regia è tu
 const A={
  subentra:b=>{if(chiedi(b,"Tocca ancora per prendere la regia"))return;prendiRegia()},
  vai:()=>vai(),scegli,tipo:b=>{const t=b.dataset.v,l=temi(t);if(l.length>1&&b.dataset.t==null)return scegliTema(t,l);$("sheet").close();vai(t,b.dataset.t)},modo:b=>salvaS({modo:b.dataset.v}),
- annulla:()=>salvaS({phase:"lobby"}),onda:()=>{suona(S.turn.tipo);salvaS({phase:"air"})},sigla:()=>{$("sheet").close();if(lettore.paused)suona(S.turn.tipo,punto().l);else lettore.pause()},
+ annulla:()=>salvaS({phase:"lobby"}),onda:()=>salvaS({phase:"air"}),sigla:()=>{$("sheet").close();if(!suono)suona(S.turn.tipo,S.phase==="cast"?-1:punto().l);else zitti()},attacca:()=>zitti(),
+ dovesuona:()=>{salvaS({musica:S.musica==="regia"?"tutti":"regia"});menuRegia()},
  visto:b=>{vMem={t:S.turn.id,l:[...viste(),b.dataset.v]};LS.set("viste",vMem);tLetto=Date.now();disegna()},
  leggoio:b=>{sost={t:S.turn.id,p:[...(sost.t===S.turn.id?sost.p:[]),b.dataset.p]};disegna()},
  letto:b=>{if(Date.now()-tLetto>350)muovi(+b.dataset.l,1)}, // un doppio tocco non salta la battuta dopo
