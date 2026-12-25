@@ -155,3 +155,4 @@ button.dsosp{width:100%;border-radius:0;background:none;color:var(--ink);text-al
 details summary{font-weight:600;color:var(--blue);min-height:28px;cursor:pointer}
 .dnew{white-space:nowrap;flex:none}.dpre{flex-wrap:wrap;gap:8px;margin:4px 0 10px}
 .dseg>.r>span:last-child{flex:1;max-width:none;text-align:left}.dseg b{color:var(--ink)}
+.ciak{margin:26px 0 0;font-size:22px}

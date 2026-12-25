@@ -117,12 +117,15 @@ async function collega(){
 }
 
 // ---------- regole ----------
-const TEMI={tribunale:["⚖️","Tribunale"],spazio:["🚀","Spazio"],scienza:["🔬","Scienza"]};
+const TEMI={tribunale:["⚖️","Tribunale"],spazio:["🚀","Spazio"],scienza:["🔬","Scienza"],giallo:["🕯️","Giallo"]};
 // "rub" è la rubrica del TG o il tema di un trailer
 const storie=(tipo,rub)=>C.storie.filter(s=>s.tipo===tipo&&(!rub||s.rubrica===rub||s.tema===rub));
 const temi=tipo=>Object.keys(TEMI).filter(k=>storie(tipo,k).length);
 function libere(tipo,rub){const u=new Set(S.used||[]);return storie(tipo,rub).filter(s=>!u.has(s.id))}
-function pesca(tipo,rub){let l=libere(tipo,rub);if(!l.length)l=storie(tipo,rub);
+function pesca(tipo,rub){
+ // "max": copione scritto per quel numero esatto di giocatori; con numeri diversi esce solo se la regia lo sceglie
+ const adatte=l=>rub?l:l.filter(s=>!s.max||s.max===presenti().length);
+ let l=adatte(libere(tipo,rub));if(!l.length)l=adatte(storie(tipo,rub));
  // se si può, una storia con non più personaggi dei giocatori: nessuno fa due parti
  const n=giocatori().length,ok=l.filter(s=>s.personaggi.length<=n);return mescola(ok.length?ok:l)[0].id}
 const disponibile=t=>t.id==="tg"?C.rubricheTg.every(r=>libere("tg",r).length):libere(t.id).length>0;
@@ -309,6 +312,8 @@ const badge=t=>`<div class="gbadge">${t.icona}</div>`;
 const parte=(c,i,st)=>{const p=st&&S.turn.tipo==="tg"&&ruoloDi(i)>1?st.personaggi[ruoloDi(i)]:null;return p?{r:p.nome,chi:p.chi}:c};
 const parteHtml=q=>`<span><b>${esc(q.r)}</b>${q.chi?`<small>${esc(q.chi)}</small>`:""}</span>`;
 const castHtml=(on,st,k)=>`<div class="rows cast">${S.turn.cast.map((c,i)=>!attivo(i,k)?"":`<div class="r${on===i?" on":""}">${parteHtml(parte(c,i,st))}<span class="chi">${esc(c.n)}${av(c.n)}</span></div>`).join("")}</div>`;
+// "Scena 3, tre ore prima. Filma..." apre una scena nuova: numero e nome diventano un titolo
+const scenaHtml=x=>{const m=x.match(/^(Scena \d+), ([^.:]+)\.\s*/);return (m?`<h2 class="ciak">${esc(m[1])} · ${esc(m[2])}</h2>`:"")+`<p class="scena">🎬 ${esc(m?x.slice(m[0].length):x)}</p>`};
 const coppieHtml=visti=>`<div class="rows cast">${S.turn.segs.map((id,g)=>{const x=S.turn.cast.filter(c=>c.g===g);return `<div class="r notizia trail ${!visti?"wait":x.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${visti?esc(STORIE[id].titolo):S.turn.segs.length>1?"Trailer "+(g+1):"Il vostro trailer"}</b></span><span class="due">${visti?x.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join(""):"?"}</span></div>`}).join("")}</div>`;
 const soldi=n=>Number(n).toLocaleString("it-IT",{maximumFractionDigits:2,useGrouping:"always"});
 const media=m=>m.toLocaleString("it-IT",{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -368,7 +373,7 @@ function vista(){
   if(tocca)avvisa(B,l,chi);
   if(filmato(t)){
    const due=t.tipo==="coppie",mio=i=>mie.has(t.cast[i].pid),gr=due?[...new Set(t.cast.filter(c=>mie.has(c.pid)).map(c=>c.g))]:[0];
-   const testo=g=>`<div class="copione">${copione(g).map(q=>q.scena?`<p class="scena">🎬 ${esc(q.scena)}</p>`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`;
+   const testo=g=>`<div class="copione">${copione(g).map(q=>q.scena?`${scenaHtml(q.scena)}`:`<div class="bat${mio(q.r)?" mia":""}">${av(t.cast[q.r].n)}<div><small>${esc(t.cast[q.r].r)} · ${esc(t.cast[q.r].n)}</small><p>${esc(q.x)}</p></div></div>`).join("")}</div>`;
    const capo=g=>{const s=STORIE[t.segs[g]];return `<p class="kick">${esc(T.nome)}${s.genere?" · "+esc(s.genere):""}${s.tema?" · "+esc(s.tema):""}</p><h1>${esc(s.titolo)}</h1>`};
    const h=!gr.length?`<p class="kick">${esc(T.nome)}</p><h1>Preparate i popcorn</h1><p class="lead">Stanno provando e filmando. Alla fine si vota.</p>${coppieHtml(true)}`:
     gr.map((g,x)=>capo(g)+`<p class="lead">${sono?"Le tue battute sono in blu. ":""}Provate una volta, poi ${t.segs.length>1?"filmatevi a turno, un gruppo alla volta":"filmate con un telefono"}. Le righe con la 🎬 dicono che cosa fare.</p>`+testo(g)).join('<hr class="stacco">')+(due&&t.segs.length>1?`<h2 class="altri">Tutti i trailer</h2>${coppieHtml(true)}`:"");
@@ -450,8 +455,10 @@ function scegli(){
  apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join("")+`<h2>Gioco di gruppo</h2><div class="tipi"><button data-a="dScegli"><i>🕵️</i><span>Trova l'assassino</span></button></div>`)}
 
 function scegliTema(t,l){
+ // un tema con un solo trailer si presenta con il titolo
+ const nome=x=>{const [a,b]=storie(t,x);return b?TEMI[x][1]:esc(a.titolo)+`<br><small>${TEMI[x][1]}${a.max?", per "+a.max+" persone":""}</small>`};
  const usato=x=>libere(t,x).length?"":"<br><small>già andato in onda</small>";
- apriSheet(TIPI[t].nome,`<h2>Che tema?</h2><div class="tipi"><button data-a="tipo" data-v="${t}" data-t=""><i>🎲</i><span>A sorpresa</span></button>${l.map(x=>`<button data-a="tipo" data-v="${t}" data-t="${x}"><i>${TEMI[x][0]}</i><span>${TEMI[x][1]}${usato(x)}</span></button>`).join("")}</div><button class="plain big" data-a="scegli">Altre rubriche</button>`)}
+ apriSheet(TIPI[t].nome,`<h2>Che tema?</h2><div class="tipi"><button data-a="tipo" data-v="${t}" data-t=""><i>🎲</i><span>A sorpresa</span></button>${l.map(x=>`<button data-a="tipo" data-v="${t}" data-t="${x}"><i>${TEMI[x][0]}</i><span>${nome(x)}${usato(x)}</span></button>`).join("")}</div><button class="plain big" data-a="scegli">Altre rubriche</button>`)}
 // schede già lette su questo telefono; nel TG l'intervistato cambia a ogni notizia
 const kScheda=(i,k)=>i+"-"+(!lungo()&&S.turn.tipo==="tg"&&i?k:0);
 const viste=()=>{const v=LS.get("viste")||vMem;return v.t===S.turn.id?v.l:[]};let vMem={};
