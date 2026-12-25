@@ -134,3 +134,24 @@ dialog.sheet[open]{display:flex;flex-direction:column;animation:up .25s ease-out
 .lampo{position:fixed;inset:0;z-index:30;background:#fff;opacity:0;pointer-events:none;animation:lampo 1.2s ease-in-out}
 @keyframes lampo{0%,50%,100%{opacity:0}20%,70%{opacity:.85}}
 @media(prefers-reduced-motion:reduce){.lampo{animation:lampo1 1.2s ease-in-out}}@keyframes lampo1{0%,100%{opacity:0}50%{opacity:.4}}
+/* Trova l'assassino */
+.dstoria{font-size:21px;line-height:1.36;margin-top:14px}
+.dcard{background:var(--btn);color:#000;border-radius:22px;padding:18px 20px}.dcard .kick{color:#55555a}.dgr{font-size:25px;line-height:1.26;font-weight:600;letter-spacing:-.01em}
+.dgiro{display:flex;justify-content:space-between}#dtmr{color:var(--blue);font-variant-numeric:tabular-nums}
+.dbt{display:grid;gap:8px;margin-top:16px}.dcart .av{width:30px;height:30px;font-size:14px}
+.dnew{font-style:normal;font-size:13px;background:var(--blue);color:#000;border-radius:980px;padding:3px 10px}
+.dh{margin-top:30px}.dreg{margin:10px 0 0;padding-left:22px}.dreg li{margin-top:8px}
+.fila h2{overflow-wrap:anywhere}
+button.dsosp{width:100%;border-radius:0;background:none;color:var(--ink);text-align:left;justify-content:flex-start;font-weight:400}
+.r.dsosp>span:last-child{flex:1;max-width:none;text-align:left;color:var(--ink)}.dsosp .dal,.r .dal{color:var(--ink)}.dsosp.via{opacity:.4}.dsosp.via b{text-decoration:line-through}
+.rows>.r>span:only-child{max-width:none;text-align:left;color:var(--ink);flex:1}
+.dsc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.dsc button{background:var(--fill);color:var(--ink);border-radius:14px;justify-content:flex-start;text-align:left;padding:8px 10px;font-size:15px;line-height:1.2;min-height:58px;border:2px solid transparent}
+.dsc small,.dcasi small{display:block;color:var(--muted);font-size:14px;font-weight:400;margin-top:2px}.dsc button span{overflow-wrap:anywhere}
+.dsc [aria-pressed=true]{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 26%,var(--fill))}
+.dcasi{display:grid;gap:8px;margin-top:8px}.dcasi button{background:var(--fill);color:var(--ink);border-radius:16px;justify-content:flex-start;text-align:left;gap:14px;padding:12px 14px;line-height:1.25}.dcasi i{font-style:normal;font-size:28px}
+.dtop{margin-top:12px}.dind{margin-top:8px}.dnota{margin-top:8px;font-size:15px}
+.dv{font-size:clamp(34px,10vw,56px)}
+details summary{font-weight:600;color:var(--blue);min-height:28px;cursor:pointer}
+.dnew{white-space:nowrap;flex:none}.dpre{flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.dseg>.r>span:last-child{flex:1;max-width:none;text-align:left}.dseg b{color:var(--ink)}

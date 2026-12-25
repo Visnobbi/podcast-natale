@@ -1,6 +1,7 @@
 // PREMI SPECIALI: solo testi. Le motivazioni sono inventate, con tanto affetto.
 // "kpop" e "spazio" vanno solo a chi è indicato nei dati cifrati (foto.bin).
 window.PREMI_SPECIALI={
+delitto:["Dove arriva, c'è sempre un delitto. Per prudenza, niente più inviti a cena.","Ha guardato tutti con sospetto, compreso il tacchino.","Ha un fiuto infallibile: per i colpevoli e per le lasagne.","Interroga così bene che la nonna ha confessato di comprare il ragù."],
 ruoli:{
 narratore:["Ha fatto sembrare drammatica perfino una virgola.","Con quella voce potrebbe leggere le istruzioni della lavatrice e ci commuoveremmo lo stesso.","Le sue pause erano così lunghe che qualcuno ha fatto in tempo a prendere il torrone.","Ha tenuto tutti col fiato sospeso. Uno di noi sta ancora aspettando di respirare."],
 presentatore:["Ha condotto con tale sicurezza che ormai crediamo a tutto quello che ha detto.","Tre reti nazionali hanno chiamato. Avevano sbagliato numero, ma hanno chiamato.","Ha dato notizie assurde con la faccia di chi legge le previsioni del traffico.","Ha gestito la diretta meglio di come si gestisce una tavolata alla Vigilia."],
