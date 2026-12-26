@@ -156,3 +156,13 @@ details summary{font-weight:600;color:var(--blue);min-height:28px;cursor:pointer
 .dnew{white-space:nowrap;flex:none}.dpre{flex-wrap:wrap;gap:8px;margin:4px 0 10px}
 .dseg>.r>span:last-child{flex:1;max-width:none;text-align:left}.dseg b{color:var(--ink)}
 .ciak{margin:26px 0 0;font-size:22px}
+/* Quiz */
+.due2{display:grid;grid-template-columns:3fr 2fr;gap:8px;margin-top:8px}.due2 button{padding:8px 10px;font-size:16px}
+.qdom{font-size:clamp(26px,7.4vw,36px);line-height:1.14;margin-bottom:4px}h2.qdom{font-size:22px;margin-bottom:14px}
+.qris{display:grid;gap:8px;margin-top:16px}
+.qris button{background:var(--fill);color:var(--ink);border-radius:16px;justify-content:flex-start;text-align:left;gap:14px;font-size:19px;line-height:1.2;min-height:62px;padding:8px 14px;border:2px solid transparent}
+.qris i{font-style:normal;flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:#0a63c9;font-size:17px}
+.qris .l1{background:#a84300}.qris .l2{background:#0a7046}.qris .l3{background:#ad1f66}
+.qris [aria-pressed=true]{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 26%,var(--fill))}
+.qi{font-style:normal;font-size:22px}.dsc.tre{grid-template-columns:repeat(3,1fr)}.dsc.tre button{justify-content:center}
+#qtmr{color:var(--blue);font-variant-numeric:tabular-nums}.qpos{min-width:20px;color:var(--muted);font-weight:600}

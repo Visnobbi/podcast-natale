@@ -1,6 +1,7 @@
 "use strict";
 const C=window.CONTENUTI,TIPI=Object.fromEntries(C.tipi.map(t=>[t.id,t])),STORIE=Object.fromEntries(C.storie.map(s=>[s.id,s]));
 TIPI.delitto={id:"delitto",nome:"Trova l'assassino",icona:"🕵️"}; // fuori da C.tipi: non esce mai alla ruota
+TIPI.quiz={id:"quiz",nome:"Quiz di cultura generale",icona:"🧠"};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BUILD=+(new URL(document.currentScript.src).searchParams.get("v")||0);
@@ -90,6 +91,7 @@ function battito(){
 const piuNuovo=(a,b)=>(a.e||0)!==(b.e||0)?(a.e||0)>(b.e||0):a.host!==b.host?a.host<b.host:a.rev>b.rev;
 function ricevi(t,o,vivo){
  if(!o||typeof o!=="object")return;
+ if(t.startsWith("tv/")){Tv.battito(o,vivo);return}
  if(t==="m"){if(vivo&&entrato&&(o.stop||o.d===S?.host))esegui(o);return}
  if(t.startsWith("b/")){const d=t.slice(2);if(vivo&&+o.ora&&d!==dev)scarto[d]=Math.min(scarto[d]??1/0,Date.now()-o.ora);if(d!==dev&&o.d===d)visti[d]=Math.max(visti[d]||0,vivo?Date.now():Math.min(Date.now(),+o.ora||0));return}
  if(vivo&&t.startsWith("p/"))visti[t.slice(2)]=Date.now();
@@ -253,6 +255,10 @@ function preparaPremi(){
  const dl={};for(const x of S.casi||[])for(const id of [...(x.bravi||[]),x.furbo])if(id)dl[id]=(dl[id]||0)+1;
  const md=Math.max(0,...Object.values(dl)),fl=giocatori().filter(p=>md&&dl[p.id]===md);
  if(fl.length)l.push({t:"Premio Signora in Giallo",a:fl.map(p=>p.id),n:fl.map(p=>p.n),dl:md,mot:mescola(SPEC.delitto)[0]});
+ // e uno per i quiz di cultura generale
+ const qz={};for(const x of S.quizzi||[])for(const id of x.v)qz[id]=(qz[id]||0)+1;
+ const mq=Math.max(0,...Object.values(qz)),sa=giocatori().filter(p=>mq&&qz[p.id]===mq);
+ if(sa.length)l.push({t:"Premio Mike Bongiorno",a:sa.map(p=>p.id),n:sa.map(p=>p.n),qz:mq,mot:mescola(SPEC.quiz)[0]});
  const mazzi={};const pesca=k=>{if(!mazzi[k]?.length)mazzi[k]=mescola(SPEC[k]);return mazzi[k].pop()};
  for(const p of mescola(giocatori())){const k=DEDICATI[chiaveNome(p.n)];if(k){const [t,mot]=pesca(k);sp.push({t,a:[p.id],n:[p.n],mot})}else altri.push(p)}
  let senza=altri.filter(p=>!vinto.has(p.id));if(!senza.length)senza=altri.slice(0,1);
@@ -331,8 +337,8 @@ function vista(){
  if(R&&S.num===undefined&&S.phase==="lobby")return{k:"num",h:schermo(`<p class="kick">Prima di iniziare</p><h1>In quanti giocate?</h1><p class="lead">Se siete meno dei personaggi, qualcuno ne fa più di uno.</p><div class="num">${Array.from({length:20},(_,i)=>`<button data-a="num" data-v="${i+1}">${i+1}</button>`).join("")}</div><button class="plain big" data-a="num" data-v="0">Salta</button>`,1)};
  if(S.phase==="lobby"||(!T&&!["premi","fine"].includes(S.phase))){
   const mano=S.modo==="mano";let bar="";
-  if(R)bar=`<div><div class="seg"><button data-a="modo" data-v="caso" aria-pressed="${!mano}">Casuale</button><button data-a="modo" data-v="mano" aria-pressed="${mano}">Scelgo io</button></div>${mano?`<button class="big" data-a="scegli">Scegli la rubrica</button>`:`<button class="big" data-a="vai">Si va in onda</button>`}<button class="big sec" style="margin-top:8px" data-a="dScegli">🕵️ Trova l'assassino</button>${(S.hist||[]).length+(S.casi||[]).length?`<button class="plain big" data-a="premiazione">Premiazione finale</button>`:""}</div>`;
-  return{k:"lobby"+(S.num||0)+gg.map(p=>p.id+p.n+assente(p.id))+S.modo+R+(S.hist||[]).length+"-"+(S.casi||[]).length,bar,h:schermo(testata()+`<h1>${S.num?gg.length+" di "+Math.max(S.num,gg.length):gg.length} in studio</h1><p class="lead">${R?"Fai partire il turno quando vuoi. Dal vivo rende di più se siete almeno in 3.":"Tra poco si va in onda."}</p><div class="names">${gg.map(p=>`<span class="${p.d===dev?"me":assente(p.id)?"giu":""}">${av(p.n)}${esc(p.n)}</span>`).join("")}${Array.from({length:Math.max(0,(S.num||0)-gg.length)},()=>`<span class="lib">${av("Posto libero")}Libero</span>`).join("")}</div><button class="plain" style="margin-top:14px" data-a="agg">Aggiungi chi non ha il telefono</button>`,1)}
+  if(R)bar=`<div><div class="seg"><button data-a="modo" data-v="caso" aria-pressed="${!mano}">Casuale</button><button data-a="modo" data-v="mano" aria-pressed="${mano}">Scelgo io</button></div>${mano?`<button class="big" data-a="scegli">Scegli la rubrica</button>`:`<button class="big" data-a="vai">Si va in onda</button>`}<div class="due2"><button class="sec" data-a="dScegli">🕵️ Trova l'assassino</button><button class="sec" data-a="qScegli">🧠 Quiz</button></div>${(S.hist||[]).length+(S.casi||[]).length+(S.quizzi||[]).length?`<button class="plain big" data-a="premiazione">Premiazione finale</button>`:""}</div>`;
+  return{k:"lobby"+(S.num||0)+gg.map(p=>p.id+p.n+assente(p.id))+S.modo+R+(S.hist||[]).length+"-"+(S.casi||[]).length+"-"+(S.quizzi||[]).length,bar,h:schermo(testata()+`<h1>${S.num?gg.length+" di "+Math.max(S.num,gg.length):gg.length} in studio</h1><p class="lead">${R?"Fai partire il turno quando vuoi. Dal vivo rende di più se siete almeno in 3.":"Tra poco si va in onda."}</p><div class="names">${gg.map(p=>`<span class="${p.d===dev?"me":assente(p.id)?"giu":""}">${av(p.n)}${esc(p.n)}</span>`).join("")}${Array.from({length:Math.max(0,(S.num||0)-gg.length)},()=>`<span class="lib">${av("Posto libero")}Libero</span>`).join("")}</div><button class="plain" style="margin-top:14px" data-a="agg">Aggiungi chi non ha il telefono</button>`,1)}
  }
  if(S.phase==="fine")return{k:"fine"+R,bar:R?`<div class="two"><button class="sec" data-a="nuovo">Riprendi</button><button class="big" data-a="azzera">Nuova partita</button></div>`:"",h:schermo(`<div class="gbadge">🎙️</div><h1>La diretta è finita</h1><p class="lead">Grazie a tutti e buon Natale.</p><button class="plain" style="margin-top:12px" data-a="classifica">Classifica della serata</button>`)};
  if(S.phase==="premi"&&S.premi){
@@ -342,9 +348,10 @@ function vista(){
   const bar=!R?"":resta?`<div class="two"><button class="sec" data-a="premio" data-i="${i}">${poi}</button><button class="big" data-a="commento" data-i="${i}" data-c="${c}">${c?"Prossimo commento":com.length===1?"Leggi il commento":`Leggi i ${com.length} commenti`}</button></div>`:`<div><button class="big" data-a="premio" data-i="${i}">${aperta?poi:"Apri la busta"}</button></div>`;
   if(cc)return{k:"premi"+i+"c"+c+R,bar,dopo:()=>document.querySelectorAll(".cor").forEach(e=>e.remove()),h:schermo(`<div class="fila">${p.n.map(n=>av(n,"g")).join("")}</div><p class="lead" style="margin:0">${esc(p.t)}</p><h1>${esc(p.n.join(" e "))}</h1>${p.mot?`<p class="lead">«${esc(p.mot)}»</p>`:""}<div class="commento"><p class="kick">${com.length>1?`Commento ${c} di ${com.length}`:"Un commento"}${cc.per?` per ${esc(cc.per)}`:""}${cc.r?`, nei panni di ${esc(cc.r)}`:""}</p><p class="t">${esc(cc.x)}</p><div class="firma">${av(cc.da)}<b>${esc(cc.da)}</b></div></div>`)};
   return{k:"premi"+i+R,dopo:aperta?coriandoli:null,bar,
-   h:schermo(`${aperta?p.n.map(n=>av(n,"xg")).join(""):`<div class="gbadge">✉️</div>`}<p class="kick">Premio ${k+1} di ${l.length}</p>${aperta?`<p class="lead" style="margin:0 0 6px">${esc(p.t)}</p><h1 class="vince">${esc(p.n.join(" e "))}</h1>${p.mot?`<p class="mot">«${esc(p.mot)}»</p>`:""}${p.m?`<p class="lead">${media(p.m)} ★ di media</p>`:p.q?`<p class="lead">${p.q===1?"1 prezzo vinto":p.q+" prezzi vinti"}</p>`:p.dl?`<p class="lead">${p.dl===1?"1 delitto vinto":p.dl+" delitti vinti"}</p>`:""}${p.mot?`<p class="unit" style="font-size:13px;margin-top:14px">Motivazione inventata, con tanto affetto</p>`:""}`:`<h1>${esc(p.t)}</h1><p class="lead">E vince…</p>`}`)}
+   h:schermo(`${aperta?p.n.map(n=>av(n,"xg")).join(""):`<div class="gbadge">✉️</div>`}<p class="kick">Premio ${k+1} di ${l.length}</p>${aperta?`<p class="lead" style="margin:0 0 6px">${esc(p.t)}</p><h1 class="vince">${esc(p.n.join(" e "))}</h1>${p.mot?`<p class="mot">«${esc(p.mot)}»</p>`:""}${p.m?`<p class="lead">${media(p.m)} ★ di media</p>`:p.q?`<p class="lead">${p.q===1?"1 prezzo vinto":p.q+" prezzi vinti"}</p>`:p.qz?`<p class="lead">${p.qz===1?"1 quiz vinto":p.qz+" quiz vinti"}</p>`:p.dl?`<p class="lead">${p.dl===1?"1 delitto vinto":p.dl+" delitti vinti"}</p>`:""}${p.mot?`<p class="unit" style="font-size:13px;margin-top:14px">Motivazione inventata, con tanto affetto</p>`:""}`:`<h1>${esc(p.t)}</h1><p class="lead">E vince…</p>`}`)}
  }
  if(S.phase==="delitto")return Delitto.vista();
+ if(S.phase==="quiz")return Quiz.vista();
  if(S.phase==="cast"){
   const a=anim&&anim.t===t.id?anim.n:"";
   if(a==="spin"){
@@ -442,17 +449,18 @@ function menu(){
  <p class="link" style="margin-top:12px">Collegamento: ${rete?"attivo ("+rete+" di "+Rete.totale+")":"assente, controlla internet"}</p><h2>Regia</h2>${R?`<p class="unit">La regia è su questo telefono.</p>${S.phase==="lobby"?`<button class="big sec" data-a="quanti">Cambia il numero di giocatori</button>`:""}<button class="big sec" data-a="regiaMenu">Apri il menu della regia</button>`:`<p class="unit">Se il telefono della regia si spegne, puoi continuare tu.</p><button class="big sec" data-a="regia">Prendi la regia</button>`}`)}
 function menuRegia(){
  if(!regia())return;const giro=S.turn&&!["lobby","premi","fine"].includes(S.phase),T=giro&&TIPI[S.turn.tipo],V=(a,t,c="sec")=>`<button class="big ${c}" data-a="${a}">${t}</button>`;
- apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${V("scegli","Cambia rubrica")}${S.phase==="delitto"?"":V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",!suono?"Suona la sigla":"Ferma la musica"):""}`
+ apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${V("scegli","Cambia rubrica")}${["delitto","quiz"].includes(S.phase)?"":V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",!suono?"Suona la sigla":"Ferma la musica"):""}`
   :`<h2>Prossimo turno</h2>${V("scegli","Scegli la rubrica")}${V("sorteggia","Sorteggia la rubrica")}`)
  +`<h2>Giocatori</h2>${V("menu","Invita, aggiungi o togli")}${giro?"":V("quanti","Cambia il numero di giocatori")}
  ${Object.keys(SUONI).length?`<h2>Sigle</h2>${V("dovesuona",S.musica==="regia"?"Suonano solo qui: passa a tutti i telefoni":"Suonano su tutti i telefoni: passa solo a questo")}`:""}
- <h2>Partita</h2>${V("classifica","Classifica")}${(S.hist||[]).length+(S.casi||[]).length&&S.phase!=="premi"?V("premiazione","Vai alla premiazione"):""}${S.phase==="fine"?V("nuovo","Riprendi la partita"):V("termina","Termina la partita")}${V("azzera","Nuova partita da zero")}`)}
+ <h2>TV</h2>${V("tv",Tv.viva()?"La TV è collegata":"Mostra il quiz in TV")}
+ <h2>Partita</h2>${V("classifica","Classifica")}${(S.hist||[]).length+(S.casi||[]).length+(S.quizzi||[]).length&&S.phase!=="premi"?V("premiazione","Vai alla premiazione"):""}${S.phase==="fine"?V("nuovo","Riprendi la partita"):V("termina","Termina la partita")}${V("azzera","Nuova partita da zero")}`)}
 function classifica(){
  const bl=(t,l)=>`<h2>${t}</h2>${l.length?`<div class="rows">${l.map((x,i)=>`<div class="r${i?"":" on"}">${av(x.n)}<span><b>${esc(x.n)}</b><small>${x.t===1?"1 volta":x.t+" volte"} in onda</small></span><span>${media(x.m)} ★</span></div>`).join("")}</div>`:`<p class="unit">Ancora nessun voto.</p>`}`;
  apriSheet("Classifica",(Object.entries(PREMI).map(([k,t])=>[t,podio(c=>c.cat===k)]).filter(x=>x[1].length).map(x=>bl(...x)).join("")||`<p class="unit">Ancora nessun voto.</p>`))}
 function scegli(){
  const g={};C.tipi.forEach(t=>(g[t.gruppo]=g[t.gruppo]||[]).push(t));
- apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join("")+`<h2>Gioco di gruppo</h2><div class="tipi"><button data-a="dScegli"><i>🕵️</i><span>Trova l'assassino</span></button></div>`)}
+ apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join("")+`<h2>Gioco di gruppo</h2><div class="tipi"><button data-a="dScegli"><i>🕵️</i><span>Trova l'assassino</span></button><button data-a="qScegli"><i>🧠</i><span>Quiz di cultura generale</span></button></div>`)}
 
 function scegliTema(t,l){
  // un tema con un solo trailer si presenta con il titolo
@@ -516,10 +524,10 @@ const A={
  agg:()=>{apriSheet("Aggiungi",`<p class="unit">Giocherà da questo telefono: quando tocca a lui, passaglielo.</p>${Object.keys(FOTO).length?facce("agg")+`<p class="unit">Oppure scrivi un altro nome.</p>`:""}<form data-f="agg"><input id="nome2" maxlength="20" aria-label="Nome" placeholder="Nome" required><button class="big">Aggiungi</button></form>`)},
  copia:async()=>{try{await navigator.clipboard.writeText(url());toast("Link copiato")}catch(e){toast("Tieni premuto l'indirizzo in alto per copiarlo")}},
  togli:b=>{const p=b.dataset.p;if(regia())salvaS({kick:[...(S.kick||[]),p]});else{io.ps=io.ps.filter(x=>x.id!==p);salvaIo()}menu()},
- azzera:b=>{if(chiedi(b,"Tocca ancora: voti azzerati"))return;salvaS({hist:[],casi:[],played:{},np:{},ult:[],phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
+ azzera:b=>{if(chiedi(b,"Tocca ancora: voti azzerati"))return;salvaS({hist:[],casi:[],quizzi:[],played:{},np:{},ult:[],phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
  regia:b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Tocca ancora per confermare";return}prendiRegia();$("sheet").close()}
 };
-Object.assign(A,Delitto.azioni);
+Object.assign(A,Delitto.azioni,Quiz.azioni,Tv.azioni);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b)});
 addEventListener("hashchange",()=>{const h=pezzi()[0];if(h&&h!==codice)location.reload()});
 caricaFoto();caricaSuoni();

@@ -1,7 +1,8 @@
 // Sincronizza i telefoni tramite broker MQTT pubblici. Tutto viaggia cifrato (AES-GCM):
 // la chiave nasce dal codice nel link, dopo il #, che il browser non invia a nessun server.
 // Si usano più broker insieme: se uno cade, la partita continua sugli altri.
-const Rete=(()=>{
+// Rete è la partita; un secondo collegamento serve solo ad agganciare la TV (vedi tv.js).
+const creaRete=()=>{
  const locale=/^(localhost|127\.)/.test(location.hostname)&&new URLSearchParams(location.search).get("ws");
  const BROKER=locale?locale.split(","):["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
  const enc=new TextEncoder(),dec=new TextDecoder();
@@ -36,4 +37,5 @@ const Rete=(()=>{
   clients.forEach(c=>{if(c.connected)c.publish(base+t,last[t],{retain:true})});
  }
  return {locale:!!locale,apri,manda,attivi,totale:BROKER.length};
-})();
+};
+const Rete=creaRete();
