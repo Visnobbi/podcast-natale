@@ -32,3 +32,4 @@ p,h1,h2{margin:0}
 .podio .vin{display:flex;justify-content:center}.podio .vin .av{width:13rem;height:13rem;font-size:5rem;margin:0 .8rem;border:.5rem solid #ffd60a}
 .podio h1{font-size:5.4rem;line-height:1.1;margin-top:1.4rem;text-align:center}.podio p{font-size:2.4rem;color:#ffd60a;font-weight:700;margin-top:1vh}
 .passaggio{animation:entra .35s ease-out}@keyframes entra{from{opacity:0;transform:translateY(1.4rem)}}
+.nota{font-size:1.5em;margin-right:2.4rem;animation:batte .9s ease-in-out infinite alternate}@keyframes batte{to{transform:scale(1.18)}}

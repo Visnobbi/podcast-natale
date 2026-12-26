@@ -2,6 +2,7 @@
 const C=window.CONTENUTI,TIPI=Object.fromEntries(C.tipi.map(t=>[t.id,t])),STORIE=Object.fromEntries(C.storie.map(s=>[s.id,s]));
 TIPI.delitto={id:"delitto",nome:"Trova l'assassino",icona:"🕵️"}; // fuori da C.tipi: non esce mai alla ruota
 TIPI.quiz={id:"quiz",nome:"Quiz di cultura generale",icona:"🧠"};
+TIPI.musica={id:"musica",nome:"Quiz musicale",icona:"🎵"};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const BUILD=+(new URL(document.currentScript.src).searchParams.get("v")||0);
@@ -337,7 +338,7 @@ function vista(){
  if(R&&S.num===undefined&&S.phase==="lobby")return{k:"num",h:schermo(`<p class="kick">Prima di iniziare</p><h1>In quanti giocate?</h1><p class="lead">Se siete meno dei personaggi, qualcuno ne fa più di uno.</p><div class="num">${Array.from({length:20},(_,i)=>`<button data-a="num" data-v="${i+1}">${i+1}</button>`).join("")}</div><button class="plain big" data-a="num" data-v="0">Salta</button>`,1)};
  if(S.phase==="lobby"||(!T&&!["premi","fine"].includes(S.phase))){
   const mano=S.modo==="mano";let bar="";
-  if(R)bar=`<div><div class="seg"><button data-a="modo" data-v="caso" aria-pressed="${!mano}">Casuale</button><button data-a="modo" data-v="mano" aria-pressed="${mano}">Scelgo io</button></div>${mano?`<button class="big" data-a="scegli">Scegli la rubrica</button>`:`<button class="big" data-a="vai">Si va in onda</button>`}<div class="due2"><button class="sec" data-a="dScegli">🕵️ Trova l'assassino</button><button class="sec" data-a="qScegli">🧠 Quiz</button></div>${(S.hist||[]).length+(S.casi||[]).length+(S.quizzi||[]).length?`<button class="plain big" data-a="premiazione">Premiazione finale</button>`:""}</div>`;
+  if(R)bar=`<div><div class="seg"><button data-a="modo" data-v="caso" aria-pressed="${!mano}">Casuale</button><button data-a="modo" data-v="mano" aria-pressed="${mano}">Scelgo io</button></div>${mano?`<button class="big" data-a="scegli">Scegli la rubrica</button>`:`<button class="big" data-a="vai">Si va in onda</button>`}<div class="tre2"><button class="sec" data-a="dScegli" aria-label="Trova l'assassino">🕵️ Delitto</button><button class="sec" data-a="qScegli">🧠 Quiz</button><button class="sec" data-a="mScegli" aria-label="Quiz musicale">🎵 Musica</button></div>${(S.hist||[]).length+(S.casi||[]).length+(S.quizzi||[]).length?`<button class="plain big" data-a="premiazione">Premiazione finale</button>`:""}</div>`;
   return{k:"lobby"+(S.num||0)+gg.map(p=>p.id+p.n+assente(p.id))+S.modo+R+(S.hist||[]).length+"-"+(S.casi||[]).length+"-"+(S.quizzi||[]).length,bar,h:schermo(testata()+`<h1>${S.num?gg.length+" di "+Math.max(S.num,gg.length):gg.length} in studio</h1><p class="lead">${R?"Fai partire il turno quando vuoi. Dal vivo rende di più se siete almeno in 3.":"Tra poco si va in onda."}</p><div class="names">${gg.map(p=>`<span class="${p.d===dev?"me":assente(p.id)?"giu":""}">${av(p.n)}${esc(p.n)}</span>`).join("")}${Array.from({length:Math.max(0,(S.num||0)-gg.length)},()=>`<span class="lib">${av("Posto libero")}Libero</span>`).join("")}</div><button class="plain" style="margin-top:14px" data-a="agg">Aggiungi chi non ha il telefono</button>`,1)}
  }
  if(S.phase==="fine")return{k:"fine"+R,bar:R?`<div class="two"><button class="sec" data-a="nuovo">Riprendi</button><button class="big" data-a="azzera">Nuova partita</button></div>`:"",h:schermo(`<div class="gbadge">🎙️</div><h1>La diretta è finita</h1><p class="lead">Grazie a tutti e buon Natale.</p><button class="plain" style="margin-top:12px" data-a="classifica">Classifica della serata</button>`)};
@@ -433,6 +434,7 @@ function disegna(){
  for(const i in v.live||{}){const e=$(i);if(e)e.textContent=v.live[i]}
  $("app").classList.toggle("pieno",!!v.leggi);const mr=!!(!v.leggi&&entrato&&regia()&&miei().length&&v.k!=="num");$("hm").hidden=!mr;document.body.classList.toggle("reg",mr);
  const rm=regiaMuta()&&miei().length>0;if(rm===$("via").hidden){$("via").hidden=!rm;$("via").innerHTML=rm?`<button data-a="subentra">La regia non risponde. Prendila tu</button>`:"";document.body.classList.toggle("avviso",rm)}
+ Dj.segui(Quiz.brano());
  const b=v.bar||"";if(b!==barPrima){barPrima=b;$("bar").innerHTML=b;$("bar").hidden=!b;document.body.classList.toggle("hasbar",!!b)}
 }
 
@@ -460,7 +462,7 @@ function classifica(){
  apriSheet("Classifica",(Object.entries(PREMI).map(([k,t])=>[t,podio(c=>c.cat===k)]).filter(x=>x[1].length).map(x=>bl(...x)).join("")||`<p class="unit">Ancora nessun voto.</p>`))}
 function scegli(){
  const g={};C.tipi.forEach(t=>(g[t.gruppo]=g[t.gruppo]||[]).push(t));
- apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join("")+`<h2>Gioco di gruppo</h2><div class="tipi"><button data-a="dScegli"><i>🕵️</i><span>Trova l'assassino</span></button><button data-a="qScegli"><i>🧠</i><span>Quiz di cultura generale</span></button></div>`)}
+ apriSheet("Scegli la rubrica",Object.entries(g).map(([n,l])=>`<h2>${esc(n)}</h2><div class="tipi">${l.map(t=>`<button data-a="tipo" data-v="${t.id}"><i>${t.icona}</i><span>${esc(t.nome)}${disponibile(t)?"":"<br><small>già andata in onda</small>"}</span></button>`).join("")}</div>`).join("")+`<h2>Gioco di gruppo</h2><div class="tipi"><button data-a="dScegli"><i>🕵️</i><span>Trova l'assassino</span></button><button data-a="qScegli"><i>🧠</i><span>Quiz di cultura generale</span></button><button data-a="mScegli"><i>🎵</i><span>Quiz musicale</span></button></div>`)}
 
 function scegliTema(t,l){
  // un tema con un solo trailer si presenta con il titolo
@@ -527,7 +529,7 @@ const A={
  azzera:b=>{if(chiedi(b,"Tocca ancora: voti azzerati"))return;salvaS({hist:[],casi:[],quizzi:[],played:{},np:{},ult:[],phase:"lobby"});$("sheet").close();toast("Si riparte da zero")},
  regia:b=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Tocca ancora per confermare";return}prendiRegia();$("sheet").close()}
 };
-Object.assign(A,Delitto.azioni,Quiz.azioni,Tv.azioni);
+Object.assign(A,Delitto.azioni,Quiz.azioni,Dj.azioni,Tv.azioni);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b&&A[b.dataset.a])A[b.dataset.a](b)});
 addEventListener("hashchange",()=>{const h=pezzi()[0];if(h&&h!==codice)location.reload()});
 caricaFoto();caricaSuoni();

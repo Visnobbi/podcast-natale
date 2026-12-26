@@ -4,7 +4,7 @@
 "use strict";
 var $=function(i){return document.getElementById(i)},SECONDI=30,LETTERE="ABCD";
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
-var CAT={},DOM={};window.QUIZ.forEach(function(c){CAT[c.id]=c;c.d.forEach(function(d){DOM[d.id]=d})});
+var CAT={},DOM={};window.QUIZ.concat(window.BRANI).forEach(function(c){CAT[c.id]=c;c.d.forEach(function(d){DOM[d.id]=d})});
 var S=null,docs={},FOTO={},codice="",chiave="",rete=0,kPrima="",giro={},SEC=Rete.locale?100:1000;
 var pz=location.hash.slice(1).split(".").map(function(x){return x.replace(/[^a-z0-9]/g,"")});
 var daB64=function(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})};
@@ -14,7 +14,8 @@ function piuNuovo(a,b){return (a.e||0)!==(b.e||0)?(a.e||0)>(b.e||0):a.host!==b.h
 function ricevi(t,o){if(!o||typeof o!=="object")return;
  if(t==="stato"){if(!S||piuNuovo(o,S)){S=o;disegna()}}
  else if(t.indexOf("p/")===0){var d=t.slice(2);if(o.d===d&&(!docs[d]||o.rev>docs[d].rev)){docs[d]=o;disegna()}}}
-function giocatori(){var o=[],k=(S&&S.kick)||[];Object.keys(docs).forEach(function(d){(docs[d].ps||[]).forEach(function(p){if(k.indexOf(p.id)<0)o.push(p)})});return o.sort(function(a,b){return a.id<b.id?-1:1})}
+// nel quiz musicale la regia fa il DJ e non risponde
+function giocatori(){var o=[],k=(S&&S.kick)||[],dj=S&&S.phase==="quiz"&&S.turn.mus?S.host:"";Object.keys(docs).forEach(function(d){if(d!==dj)(docs[d].ps||[]).forEach(function(p){if(k.indexOf(p.id)<0)o.push(p)})});return o.sort(function(a,b){return a.id<b.id?-1:1})}
 function haRisposto(pid,p){return Object.keys(docs).some(function(d){var q=docs[d].q;return q&&q.t===S.turn.id&&q.v[pid]&&q.v[pid][p]!=null})}
 var primo=function(n){return String(n||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().split(/[^a-z]+/)[0]};
 var av=function(n){var u=FOTO[primo(n)];return u?'<img class="av" src="'+u+'" alt="">':'<i class="av">'+esc(String(n||"?").trim().charAt(0).toUpperCase())+"</i>"};
@@ -25,6 +26,7 @@ async function foto(){if(!chiave)return;
 
 // ---------- schermate ----------
 var centro=function(a,b){return '<div class="centro"><h1>'+a+"</h1>"+(b?"<p>"+b+"</p>":"")+"</div>"};
+var chi=function(cl,id){var x=cl.filter(function(y){return y.id===id})[0];return x?x.n:""};
 var punti=function(n){return n===1?"1 punto":n+" punti"};
 var elenco=function(l){return l.length>1?l.slice(0,-1).join(", ")+" e "+l[l.length-1]:l[0]};
 var classifica=function(cl){return '<div class="cl'+(cl.length>10?" tanti":"")+'">'+cl.map(function(x){return "<span>"+av(x.n)+esc(x.n)+"<b>"+x.p+"</b></span>"}).join("")+"</div>"};
@@ -37,14 +39,14 @@ function vista(){
   var gg=giocatori();
   return{k:"lobby"+gg.map(function(p){return p.id}),h:'<div class="entra"><div class="qr">'+qr()+"</div><div><h1>Entra in studio</h1><p>Inquadra il codice con il telefono.</p><p>"+(gg.length===1?"C'è già 1 giocatore.":"Ci sono già "+gg.length+" giocatori.")+'</p></div></div><div class="chi'+(gg.length>10?" tanti":"")+'">'+gg.map(function(p){return '<span class="qui">'+av(p.n)+esc(p.n)+"</span>"}).join("")+"</div>"}}
  var p=t.passo,n=t.dom.length,K=t.id+"-"+p;
- if(p===0)return{k:K,h:'<div class="centro"><h1>🧠 Quiz di cultura generale</h1><p>'+n+' domande. Rispondete dal telefono.</p><div class="cats">'+t.cats.map(function(c){return "<span>"+CAT[c].icona+" "+esc(CAT[c].nome)+"</span>"}).join("")+"</div></div>"};
+ if(p===0)return{k:K,h:'<div class="centro"><h1>'+(t.mus?"🎵 Quiz musicale":"🧠 Quiz di cultura generale")+'</h1><p>'+n+' domande. Rispondete dal telefono.</p><div class="cats">'+t.cats.map(function(c){return "<span>"+CAT[c].icona+" "+esc(CAT[c].nome)+"</span>"}).join("")+"</div></div>"};
  if(p>n){var v=t.cl.filter(function(x){return x.p>0&&x.p===t.cl[0].p});
   return{k:K,h:'<div class="podio">'+(v.length?'<div class="vin">'+v.slice(0,5).map(function(x){return av(x.n)}).join("")+"</div><h1>"+(v.length>1?"Vincono ":"Vince ")+esc(elenco(v.map(function(x){return x.n})))+"!</h1><p>"+punti(v[0].p)+". Allegria!</p>":"<h1>Zero punti per tutti</h1><p>Consoliamoci con il panettone.</p>")+"</div>"+classifica(t.cl)}}
  var x=t.dom[p-1],d=DOM[x.id],sv=t.sv===p;
  if(!d)return{k:"vecchia",h:centro("In onda!","Aggiorno le domande…")};
- var h='<div class="cat"><span>'+CAT[d.cat].icona+" "+esc(CAT[d.cat].nome)+" · "+p+" di "+n+" · "+punti(d.l)+"</span>"+(sv?"":'<span class="t" id="tmp"></span>')+"</div>"+(sv?"":'<div class="barra"><i id="br"></i></div>')+'<div class="dom'+(sv?"":" passaggio")+'">'+esc(d.q)+'</div><div class="ris">'+x.o.map(function(r,i){return '<div class="'+(sv?r===0?"ok":"no":"")+'"><b>'+LETTERE[i]+"</b><span>"+esc(d.r[r])+"</span></div>"}).join("")+"</div>";
+ var h='<div class="cat"><span>'+CAT[d.cat].icona+" "+esc(CAT[d.cat].nome)+" · "+p+" di "+n+" · "+punti(d.l)+"</span>"+(sv?"":'<span class="t" id="tmp"></span>')+"</div>"+(sv?"":'<div class="barra"><i id="br"></i></div>')+'<div class="dom'+(sv?"":" passaggio")+'">'+(t.mus&&!sv&&CAT[d.cat].s?'<span class="nota">🎵</span>':"")+"<span>"+esc(d.q)+'</span></div><div class="ris">'+x.o.map(function(r,i){return '<div class="'+(sv?r===0?"ok":"no":"")+'"><b>'+LETTERE[i]+"</b><span>"+esc(d.r[r])+"</span></div>"}).join("")+"</div>";
  if(sv){var rr=t.ris[p]||{},tot=Object.keys(rr).length,ok=Object.keys(rr).filter(function(i){return rr[i]===0}).length;
-  return{k:K+"s",h:h+'<p class="sotto"><b>'+(tot?ok+" su "+tot+(tot===1?" ha":" hanno")+" indovinato.":"Nessuno ha risposto.")+"</b> "+esc(d.c)+"</p>"+classifica(t.cl)}}
+  return{k:K+"s",h:h+'<p class="sotto"><b>'+(tot?ok+" su "+tot+(tot===1?" ha":" hanno")+" indovinato.":"Nessuno ha risposto.")+(t.vel&&t.vel[p]?" Il più veloce: "+esc(chi(t.cl,t.vel[p]))+".":"")+"</b> "+esc(d.c)+"</p>"+classifica(t.cl)}}
  var g=giocatori();
  return{k:K+"d",h:h+'<div class="chi" id="chi"></div>',dopo:function(){$("chi").className="chi"+(g.length>10?" tanti":"");$("chi").innerHTML=g.map(function(q){return '<span class="'+(haRisposto(q.id,p)?"si":"")+'">'+av(q.n)+esc(q.n)+"</span>"}).join("");tempo()}}
 }
