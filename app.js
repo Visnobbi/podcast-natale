@@ -126,8 +126,8 @@ const storie=(tipo,rub)=>C.storie.filter(s=>s.tipo===tipo&&(!rub||s.rubrica===ru
 const temi=tipo=>Object.keys(TEMI).filter(k=>storie(tipo,k).length);
 function libere(tipo,rub){const u=new Set(S.used||[]);return storie(tipo,rub).filter(s=>!u.has(s.id))}
 function pesca(tipo,rub){
- // "max": copione scritto per quel numero esatto di giocatori; con numeri diversi esce solo se la regia lo sceglie
- const adatte=l=>rub?l:l.filter(s=>!s.max||s.max===presenti().length);
+ // "max": copione scritto per un certo numero di giocatori (da min a max); con altri numeri esce solo se la regia lo sceglie
+ const adatte=l=>rub?l:l.filter(s=>{const n=presenti().length;return !s.max||(n<=s.max&&n>=Math.min(...s.personaggi.map(p=>p.min||0)))});
  let l=adatte(libere(tipo,rub));if(!l.length)l=adatte(storie(tipo,rub));
  // se si può, una storia con non più personaggi dei giocatori: nessuno fa due parti
  const n=giocatori().length,ok=l.filter(s=>s.personaggi.length<=n);return mescola(ok.length?ok:l)[0].id}
@@ -220,9 +220,12 @@ function battute(){const t=S.turn,o=[],tg=t.tipo==="tg",g=tg&&STORIE[t.sigla];
  t.segs.forEach((id,k)=>{const s=STORIE[id];if(s)metti(s.righe,k)});
  if(g)metti(g.chiusura,t.segs.length);return o}
 // il copione intero di un trailer, con le indicazioni di scena, solo per i personaggi presenti
-function copione(g=0){const t=S.turn,st=STORIE[t.segs[g]],n=Math.max(t.tipo==="coppie"?new Set(t.cast.filter(c=>c.g===g).map(c=>c.pid)).size:t.quanti||0,Math.min(...st.personaggi.map(p=>p.min||0))),o=[];
- st.righe.forEach(([r,x,m],j)=>{for(const [q,y,mm] of st.regia||[])if(q===j&&esiste(mm,n))o.push({scena:y});
-  const c=t.cast.findIndex(c=>c.i===r&&(c.g||0)===g);if(c>=0&&esiste(m,n))o.push({r:c,x})});return o}
+function copione(g=0){const t=S.turn,st=STORIE[t.segs[g]],cast=t.cast.filter(c=>(c.g||0)===g),o=[];
+ const n=Math.max(t.tipo==="coppie"?new Set(cast.map(c=>c.pid)).size:t.quanti||0,Math.min(...st.personaggi.map(p=>p.min||0)));
+ // una battuta con "min" c'è quando in scena c'è il personaggio con quello stesso min: così la regia può aggiungerne o toglierne
+ const tutti=new Set(st.personaggi.map(p=>p.min)),vivi=new Set(cast.map(c=>st.personaggi[c.i].min)),c_e=m=>tutti.has(m)?vivi.has(m):esiste(m,n);
+ st.righe.forEach(([r,x,m],j)=>{for(const [q,y,mm] of st.regia||[])if(q===j&&c_e(mm))o.push({scena:y});
+  const c=t.cast.findIndex(c=>c.i===r&&(c.g||0)===g);if(c>=0&&c_e(m))o.push({r:c,x})});return o}
 function punto(){let a={l:0,s:0};for(const d of docs())if(d.a&&d.a.t===S.turn.id&&d.a.s>a.s)a=d.a;return a}
 function muovi(da,passo){const p=punto();if(p.l!==da)return;io.a={t:S.turn.id,l:Math.max(0,Math.min(da+passo,battute().length)),s:p.s+1};salvaIo()}
 function prezzi(){const o={},ok=new Set(giocatori().map(p=>p.id));for(const d of docs())if(d.g?.t===S.turn.id)for(const [k,v] of Object.entries(d.g.v))if(ok.has(k)&&k!==S.turn.cast[0].pid)o[k]=+v;return o}
@@ -365,7 +368,7 @@ function vista(){
   const fino=a==="ruoli"?-1:a.startsWith("nome")?+a.slice(4):99;
   return{k:"cast"+t.id+a+R,dopo:fino>=0&&fino<99?()=>giraNome(fino):null,
    bar:R&&fino===99?`<div class="two"><button class="sec" data-a="annulla">Annulla</button><button class="big" data-a="onda">In onda!</button></div>`:"",
-   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?filmato(t)&&gg.every(p=>t.cast.some(c=>c.pid===p.id))?"Recitate tutti. Ecco le parti.":"Ecco chi va in onda.":"E in studio ci sarà…"}</p>${t.tipo==="coppie"?coppieHtml(fino===99):`<div class="rows cast">${(lungo()?conduttori():t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.filter((c,i)=>!fisso(i)&&notiziaDi(i)===j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b>${fino<99?"":`<small>${esc(STORIE[id].titolo)}</small>`}</span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>`}${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}`)}
+   h:schermo(cap+`<p class="lead">${a==="ruoli"?"Ci servono:":fino===99?filmato(t)&&gg.every(p=>t.cast.some(c=>c.pid===p.id))?"Recitate tutti. Ecco le parti.":"Ecco chi va in onda.":"E in studio ci sarà…"}</p>${t.tipo==="coppie"?coppieHtml(fino===99):`<div class="rows cast">${(lungo()?conduttori():t.cast).map((c,i)=>`<div class="r ${i<fino&&fino<99?"":i>=fino?"wait":""}">${parteHtml(c)}<span class="chi" id="n${i}">${i<fino?esc(c.n)+av(c.n,"m"):"?"}</span></div>`).join("")}${lungo()?t.segs.map((id,j)=>{const due=t.cast.filter((c,i)=>!fisso(i)&&notiziaDi(i)===j);return `<div class="r notizia ${fino<99?"wait":due.some(c=>miei().some(p=>p.id===c.pid))?"on":""}"><span><b>${esc(STORIE[id].rubrica)}</b>${fino<99?"":`<small>${esc(STORIE[id].titolo)}</small>`}</span><span class="due">${fino<99?"?":due.map(c=>`<span><small>${esc(c.r)}</small>${esc(c.n)}${av(c.n)}</span>`).join("")}</span></div>`}).join(""):""}</div>`}${t.tipo==="prezzo"?`<p class="lead">Tutti gli altri indovinano il prezzo.</p>`:""}${R&&fino===99?`<button class="big sec" style="margin-top:16px" data-a="parti">Assegna le parti</button>`:""}`)}
  }
  if(S.phase==="air"){
   const B=battute(),p=punto(),l=Math.min(p.l,B.length),b=B[l],k=b?b.k:t.segs.length-(t.sigla?0:1),st=notizia(k),mie=new Set(miei().map(x=>x.id));
@@ -429,7 +432,7 @@ function vista(){
 }
 let kPrima=null,barPrima=null;
 function disegna(){
- Delitto.passaggio();const v=vista();fermaMusica();
+ Delitto.passaggio();const v=vista();if(S?.turn?.v&&["cast","air"].includes(S.phase))v.k+="v"+S.turn.v;fermaMusica();
  if(v.k!==kPrima){const y=scrollY,stesso=v.tieni&&String(kPrima).slice(0,12)===v.k.slice(0,12);kPrima=v.k;$("app").innerHTML=v.h;scrollTo(0,stesso?y:0);v.dopo&&v.dopo()}
  for(const i in v.live||{}){const e=$(i);if(e)e.textContent=v.live[i]}
  $("app").classList.toggle("pieno",!!v.leggi);const mr=!!(!v.leggi&&entrato&&regia()&&miei().length&&v.k!=="num");$("hm").hidden=!mr;document.body.classList.toggle("reg",mr);
@@ -451,12 +454,32 @@ function menu(){
  <p class="link" style="margin-top:12px">Collegamento: ${rete?"attivo ("+rete+" di "+Rete.totale+")":"assente, controlla internet"}</p><h2>Regia</h2>${R?`<p class="unit">La regia è su questo telefono.</p>${S.phase==="lobby"?`<button class="big sec" data-a="quanti">Cambia il numero di giocatori</button>`:""}<button class="big sec" data-a="regiaMenu">Apri il menu della regia</button>`:`<p class="unit">Se il telefono della regia si spegne, puoi continuare tu.</p><button class="big sec" data-a="regia">Prendi la regia</button>`}`)}
 function menuRegia(){
  if(!regia())return;const giro=S.turn&&!["lobby","premi","fine"].includes(S.phase),T=giro&&TIPI[S.turn.tipo],V=(a,t,c="sec")=>`<button class="big ${c}" data-a="${a}">${t}</button>`;
- apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${V("scegli","Cambia rubrica")}${["delitto","quiz"].includes(S.phase)?"":V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",!suono?"Suona la sigla":"Ferma la musica"):""}`
+ apriSheet("Regia",(giro?`<h2>Turno in corso: ${esc(T.nome)}</h2>${assegnabile()?V("parti","Assegna le parti"):""}${V("scegli","Cambia rubrica")}${["delitto","quiz"].includes(S.phase)?"":V("rifai","Ricomincia questo turno")}${V("salta","Salta il turno")}${SUONI[S.turn.tipo]?V("sigla",!suono?"Suona la sigla":"Ferma la musica"):""}`
   :`<h2>Prossimo turno</h2>${V("scegli","Scegli la rubrica")}${V("sorteggia","Sorteggia la rubrica")}`)
  +`<h2>Giocatori</h2>${V("menu","Invita, aggiungi o togli")}${giro?"":V("quanti","Cambia il numero di giocatori")}
  ${Object.keys(SUONI).length?`<h2>Sigle</h2>${V("dovesuona",S.musica==="regia"?"Suonano solo qui: passa a tutti i telefoni":"Suonano su tutti i telefoni: passa solo a questo")}`:""}
  <h2>TV</h2>${V("tv",Tv.viva()?"La TV è collegata":"Mostra il quiz in TV")}
  <h2>Partita</h2>${V("classifica","Classifica")}${(S.hist||[]).length+(S.casi||[]).length+(S.quizzi||[]).length&&S.phase!=="premi"?V("premiazione","Vai alla premiazione"):""}${S.phase==="fine"?V("nuovo","Riprendi la partita"):V("termina","Termina la partita")}${V("azzera","Nuova partita da zero")}`)}
+// ---------- parti assegnate a mano ----------
+const etichetta=(c,i)=>{const t=S.turn,d=t.tipo==="tg"&&!fisso(i)?STORIE[t.segs[notiziaDi(i)]].rubrica:t.tipo==="coppie"&&t.segs.length>1?STORIE[t.segs[c.g]].titolo:"";return {r:c.r,chi:d||(t.tipo==="tg"?"":c.chi)}};
+const cambiaCast=cast=>salvaS({turn:{...S.turn,cast,v:(S.turn.v||0)+1}});
+const daAggiungere=()=>S.turn.tipo!=="trailer"?[]:STORIE[S.turn.segs[0]].personaggi.map((p,i)=>({...p,i})).filter(p=>!S.turn.cast.some(c=>c.i===p.i));
+const assegnabile=()=>regia()&&["cast","air"].includes(S.phase)&&S.turn;
+function parti(){if(!assegnabile())return;const agg=daAggiungere();
+ apriSheet("Le parti",`<p class="unit">Tocca una parte per scegliere chi la fa.</p><div class="rows assegna">${S.turn.cast.map((c,i)=>`<button class="r" data-a="parte" data-i="${i}">${parteHtml(etichetta(c,i))}<span class="chi">${esc(c.n)}${av(c.n)}</span></button>`).join("")}</div>
+ ${agg.length?`<h2>Personaggi in più</h2><p class="unit">Facoltativi. Può farli anche chi ha già una parte.</p><div class="rows assegna">${agg.map(p=>`<button class="r" data-a="parte" data-p="${p.i}">${parteHtml({r:p.nome,chi:p.chi})}<span class="chi">Aggiungi</span></button>`).join("")}</div>`:""}
+ ${S.phase==="cast"?`<button class="big sec" data-a="risorteggia">Sorteggia di nuovo</button>`:""}`)}
+function scegliParte(i,p){if(!assegnabile())return;const t=S.turn,c=i==null?null:t.cast[i],x=c?etichetta(c,i):{r:STORIE[t.segs[0]].personaggi[p].nome},a=c?`data-i="${i}"`:`data-p="${p}"`;
+ // un personaggio in più si può togliere; quelli di base no
+ const base=t.tipo==="trailer"&&Math.min(...STORIE[t.segs[0]].personaggi.map(q=>q.min||0)),via=c&&t.tipo==="trailer"&&STORIE[t.segs[0]].personaggi[c.i].min>base;
+ apriSheet(x.r,`${x.chi?`<p class="unit">${esc(x.chi)}</p>`:""}<h2>Chi fa questa parte?</h2><div class="rows assegna">${giocatori().map(g=>{const sue=t.cast.filter(q=>q.pid===g.id),suo=c?.pid===g.id;
+  return `<button class="r${suo?" on":""}" data-a="assegna" ${a} data-g="${esc(g.id)}">${av(g.n)}<span><b>${esc(g.n)}</b><small>${sue.length?"Ora: "+esc([...new Set(sue.map(q=>q.r))].join(", ")):"Senza parte"}</small></span><span>${suo?"✓":scambio(i,g.id)>=0?"Scambia":""}</span></button>`}).join("")}</div>${via?`<button class="big sec" data-a="togliparte" data-i="${i}">Togli questo personaggio</button>`:""}<button class="plain big" data-a="parti">Tutte le parti</button>`)}
+// nessuno resta senza parte: se chi lascia la parte non ne ha altre, prende quella di chi arriva
+function scambio(i,g){if(i==null)return -1;const l=S.turn.cast,c=l[i];if(!c.pid||c.pid===g||l.some((x,j)=>j!==i&&x.pid===c.pid))return -1;return l.findLastIndex(x=>x.pid===g)}
+function assegna(i,p,g){if(!assegnabile())return;const q=giocatori().find(x=>x.id===g);if(!q)return;const l=S.turn.cast.map(c=>({...c}));
+ if(i==null){if(l.some(c=>c.i===p))return;const x=STORIE[S.turn.segs[0]].personaggi[p];l.push({i:p,r:x.nome,chi:x.chi||"",cat:PREMI[x.categoria]?x.categoria:"non protagonista",pid:q.id,n:q.n})}
+ else{const j=scambio(i,g),c=l[i];if(j>=0){l[j].pid=c.pid;l[j].n=c.n}c.pid=q.id;c.n=q.n}
+ cambiaCast(l);parti()}
 function classifica(){
  const bl=(t,l)=>`<h2>${t}</h2>${l.length?`<div class="rows">${l.map((x,i)=>`<div class="r${i?"":" on"}">${av(x.n)}<span><b>${esc(x.n)}</b><small>${x.t===1?"1 volta":x.t+" volte"} in onda</small></span><span>${media(x.m)} ★</span></div>`).join("")}</div>`:`<p class="unit">Ancora nessun voto.</p>`}`;
  apriSheet("Classifica",(Object.entries(PREMI).map(([k,t])=>[t,podio(c=>c.cat===k)]).filter(x=>x[1].length).map(x=>bl(...x)).join("")||`<p class="unit">Ancora nessun voto.</p>`))}
@@ -466,7 +489,7 @@ function scegli(){
 
 function scegliTema(t,l){
  // un tema con un solo trailer si presenta con il titolo
- const nome=x=>{const [a,b]=storie(t,x);return b?TEMI[x][1]:esc(a.titolo)+`<br><small>${TEMI[x][1]}${a.max?", per "+a.max+" persone":""}</small>`};
+ const nome=x=>{const [a,b]=storie(t,x);return b?TEMI[x][1]:esc(a.titolo)+`<br><small>${TEMI[x][1]}${a.max?", da "+Math.min(...a.personaggi.map(p=>p.min||0))+" a "+a.max+" persone":""}</small>`};
  const usato=x=>libere(t,x).length?"":"<br><small>già andato in onda</small>";
  apriSheet(TIPI[t].nome,`<h2>Che tema?</h2><div class="tipi"><button data-a="tipo" data-v="${t}" data-t=""><i>🎲</i><span>A sorpresa</span></button>${l.map(x=>`<button data-a="tipo" data-v="${t}" data-t="${x}"><i>${TEMI[x][0]}</i><span>${nome(x)}${usato(x)}</span></button>`).join("")}</div><button class="plain big" data-a="scegli">Altre rubriche</button>`)}
 // schede già lette su questo telefono; nel TG l'intervistato cambia a ogni notizia
@@ -503,7 +526,11 @@ const A={
  rivela:()=>{const cl=classificaPrezzo(),m=cl[0];salvaS({phase:"reveal",turn:{...S.turn,cl,win:m?cl.filter(c=>c.v===m.v).map(c=>c.id):[]}})},
  voto:()=>salvaS({phase:"vote",...segnaTurno()}),chiudi:()=>chiudiVoto(),nuovo:()=>{$("sheet").open&&$("sheet").close();salvaS({phase:"lobby"})},
  premiazione:b=>{if(chiedi(b,"Tocca ancora: iniziano i premi"))return;$("sheet").close();salvaS({phase:"premi",premi:{l:preparaPremi(),i:0}})},
- regiaMenu:menuRegia,
+ regiaMenu:menuRegia,parti,
+ parte:b=>scegliParte(b.dataset.i==null?null:+b.dataset.i,+b.dataset.p),
+ assegna:b=>assegna(b.dataset.i==null?null:+b.dataset.i,+b.dataset.p,b.dataset.g),
+ togliparte:b=>{cambiaCast(S.turn.cast.filter((c,i)=>i!==+b.dataset.i));parti()},
+ risorteggia:()=>{cambiaCast(scegliCast(S.turn.tipo,S.turn.segs));parti()},
  rifai:b=>{if(chiedi(b,"Tocca ancora: si riparte da capo"))return;const t=S.turn;$("sheet").close();
   salvaS({phase:"air",hist:(S.hist||[]).filter(h=>h.id!==t.id),turn:{id:rid(8),ts:Date.now(),caso:false,tipo:t.tipo,segs:t.segs,cast:t.cast,quanti:t.quanti||0,...(t.sigla?{sigla:t.sigla}:{}),conta:!!t.conta}});nuovoTurno();disegna()},
  salta:b=>{if(chiedi(b,"Tocca ancora per saltarlo"))return;$("sheet").close();salvaS({phase:"lobby"})},

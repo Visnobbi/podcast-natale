@@ -172,3 +172,4 @@ details summary{font-weight:600;color:var(--blue);min-height:28px;cursor:pointer
 #dj iframe{display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;background:#161617}
 #djm{font-size:15px;color:var(--muted);margin:8px 2px 0;min-height:22px}#djm a{color:var(--blue)}
 .condj .gscreen{min-height:0;padding-top:10px}.djt{display:grid;grid-template-columns:2fr 1.4fr 1fr;gap:8px;margin-bottom:18px}.djt button{padding:8px 6px;font-size:16px}.djt.due{grid-template-columns:2fr 1fr}.djt.uno{display:block}
+.assegna button.r{width:100%;background:none;border-radius:0;color:var(--ink);text-align:left;font-weight:400;min-height:60px}.assegna button.r.on{background:color-mix(in srgb,var(--blue) 16%,var(--card))}.assegna .chi{display:flex;align-items:center;gap:8px;color:var(--ink)}
