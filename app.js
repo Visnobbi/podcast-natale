@@ -250,30 +250,33 @@ function votanti(){return giocatori().filter(p=>!assente(p.id)&&S.turn.cast.some
 // ---------- premi ----------
 const PREMI={narratore:"Miglior narratore",presentatore:"Miglior presentatore",testimone:"Miglior testimone",protagonista:"Miglior protagonista","non protagonista":"Miglior partecipante non protagonista"};
 const SPEC=window.PREMI_SPECIALI;
+// una motivazione a caso tra quelle non ancora lette su questo telefono; finite tutte, si ricomincia
+function motivo(l){let gia=LS.get("motivi")||[],x=mescola(l).find(m=>!gia.includes(m));
+ if(!x){gia=gia.filter(m=>!l.includes(m));x=mescola(l)[0]}LS.set("motivi",[...gia,x]);return x}
 // nessuno resta senza premio: prima i premi per ruolo, poi uno speciale a chi non ha vinto
 function preparaPremi(){
  const l=[],vinto=new Set(),sp=[],altri=[];
  for(const cat in PREMI){const p=podio(c=>c.cat===cat);if(!p.length)continue;
   // a parità di media e di numero di voti si vince insieme
-  const w=p.filter(x=>x.m===p[0].m&&x.k===p[0].k);w.forEach(x=>vinto.add(x.id));l.push({t:PREMI[cat],cat,a:w.map(x=>x.id),n:w.map(x=>x.n),m:p[0].m,mot:mescola(SPEC.ruoli[cat])[0]})}
+  const w=p.filter(x=>x.m===p[0].m&&x.k===p[0].k);w.forEach(x=>vinto.add(x.id));l.push({t:PREMI[cat],cat,a:w.map(x=>x.id),n:w.map(x=>x.n),m:p[0].m,mot:motivo(SPEC.ruoli[cat])})}
  // premio a parte per il quiz dei prezzi: chi ne ha vinti di più; non toglie gli altri premi
  const w={};for(const h of S.hist||[])for(const id of h.win||[])w[id]=(w[id]||0)+1;
  const mx=Math.max(0,...Object.values(w)),re=giocatori().filter(p=>mx&&w[p.id]===mx);
- if(re.length)l.push({t:"Premio Iva Zanicchi",a:re.map(p=>p.id),n:re.map(p=>p.n),q:mx,mot:mescola(SPEC.prezzi)[0]});
+ if(re.length)l.push({t:"Premio Iva Zanicchi",a:re.map(p=>p.id),n:re.map(p=>p.n),q:mx,mot:motivo(SPEC.prezzi)});
  // e uno per i delitti: chi ha trovato più colpevoli, contando anche le volte che l'ha fatta franca
  const dl={};for(const x of S.casi||[])for(const id of [...(x.bravi||[]),x.furbo])if(id)dl[id]=(dl[id]||0)+1;
  const md=Math.max(0,...Object.values(dl)),fl=giocatori().filter(p=>md&&dl[p.id]===md);
- if(fl.length)l.push({t:"Premio Signora in Giallo",a:fl.map(p=>p.id),n:fl.map(p=>p.n),dl:md,mot:mescola(SPEC.delitto)[0]});
+ if(fl.length)l.push({t:"Premio Signora in Giallo",a:fl.map(p=>p.id),n:fl.map(p=>p.n),dl:md,mot:motivo(SPEC.delitto)});
  // e uno per i quiz di cultura generale
  const qz={};for(const x of S.quizzi||[])for(const id of x.v)qz[id]=(qz[id]||0)+1;
  const mq=Math.max(0,...Object.values(qz)),sa=giocatori().filter(p=>mq&&qz[p.id]===mq);
- if(sa.length)l.push({t:"Premio Mike Bongiorno",a:sa.map(p=>p.id),n:sa.map(p=>p.n),qz:mq,mot:mescola(SPEC.quiz)[0]});
+ if(sa.length)l.push({t:"Premio Mike Bongiorno",a:sa.map(p=>p.id),n:sa.map(p=>p.n),qz:mq,mot:motivo(SPEC.quiz)});
  const mazzi={};const pesca=k=>{if(!mazzi[k]?.length)mazzi[k]=mescola(SPEC[k]);return mazzi[k].pop()};
- for(const p of mescola(giocatori())){const k=DEDICATI[chiaveNome(p.n)];if(k){const [t,mot]=pesca(k);sp.push({t,a:[p.id],n:[p.n],mot})}else altri.push(p)}
+ for(const p of mescola(giocatori())){const k=DEDICATI[chiaveNome(p.n)];if(k){const [t,...mm]=pesca(k),mot=motivo(mm);sp.push({t,a:[p.id],n:[p.n],mot})}else altri.push(p)}
  let senza=altri.filter(p=>!vinto.has(p.id));if(!senza.length)senza=altri.slice(0,1);
  // il premio della critica c'è sempre
  mazzi.altri=[...mescola(SPEC.altri.slice(1)),SPEC.altri[0]];
- for(const p of senza){const [t,mot]=pesca("altri");sp.push({t,a:[p.id],n:[p.n],mot})}
+ for(const p of senza){const [t,...mm]=pesca("altri"),mot=motivo(mm);sp.push({t,a:[p.id],n:[p.n],mot})}
  return conCommenti([...l,...mescola(sp)])}
 // ogni commento si legge una volta sola: al premio del ruolo a cui si riferisce,
 // oppure all'ultimo premio di quella persona
