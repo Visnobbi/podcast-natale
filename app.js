@@ -34,7 +34,7 @@ async function caricaFoto(){
 }
 // sigle: cifrate come le foto. Il nome è quello della rubrica (anche del TG). La regia dà il via con un messaggio
 // "m" e tutti i telefoni partono alla stessa ora. Un solo lettore: i browser lo sbloccano con un tocco, poi può cambiare brano
-const SUONI={},lettore=new Audio(),scarto={};let ultimoSuono="",viaSuono="",attesa=0,sbloccato=false;
+const SUONI={},lettore=new Audio(),scarto={};const sentiti=new Set();let ultimoSuono="",dove0,attesa=0,sbloccato=false;
 const MUTO_WAV="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 addEventListener("click",()=>{if(sbloccato||!lettore.paused)return;sbloccato=true;if(!lettore.src||!inTempo())lettore.src=MUTO_WAV;
  const p=lettore.play();p&&p.then(()=>{if(lettore.src===MUTO_WAV)lettore.pause()}).catch(e=>{if(e.name==="NotAllowedError")sbloccato=false})},true);
@@ -49,8 +49,9 @@ const ANTICIPO=800;let suono=null;
 function suona(n,l=-1){if(!SUONI[n])return;const m={id:rid(8),d:dev,t:S.turn.id,n,l,at:Date.now()+ANTICIPO,solo:S.musica==="regia"};Rete.manda("m",m);esegui(m)}
 function zitti(){const m={id:rid(8),d:dev,stop:1};Rete.manda("m",m);esegui(m)}
 function esegui(m){
- if(m.id===viaSuono)return;viaSuono=m.id;clearTimeout(attesa);if(m.stop){suono=null;sfuma();disegna();return}
- suono=m;disegna();if(m.solo&&m.d!==dev)return;
+ // lo stesso messaggio arriva da più broker, anche in ritardo: un "via" già sentito non deve ripartire dopo uno stop
+ if(sentiti.has(m.id))return;sentiti.add(m.id);clearTimeout(attesa);if(m.stop){suono=null;sfuma();disegna();return}
+ suono=m;disegna();if(m.solo&&m.d!==dev){sfuma();return}
  // "scarto" corregge gli orologi diversi; chi riceve in ritardo entra a brano iniziato
  const manca=m.at+(m.d===dev?0:scarto[m.d]??0)-Date.now(),via=Date.now()+Math.min(manca,3000);if(!SUONI[m.n]||document.hidden)return;
  const parti=()=>{if(suono!==m||!inTempo())return;clearInterval(sfuma.t);sfuma.t=0;lettore.volume=1;lettore.loop=true;lettore.src=SUONI[m.n];const t=(Date.now()-via)/1000;
@@ -60,6 +61,10 @@ function esegui(m){
 // su iPhone il volume non si può cambiare da una pagina: lì la musica si ferma e basta
 function sfuma(){if(lettore.paused||lettore.src===MUTO_WAV||sfuma.t)return;lettore.volume=.9;const fine=()=>{clearInterval(sfuma.t);sfuma.t=0;lettore.pause();lettore.volume=1};
  if(lettore.volume===1)return fine();sfuma.t=setInterval(()=>{if(lettore.volume>.1)lettore.volume=Math.max(0,lettore.volume-.09);else fine()},100)}
+// la regia cambia idea a musica in corso: "solo qui" zittisce subito gli altri telefoni, "tutti" li fa entrare a brano iniziato
+function doveSuona(){const solo=S?.musica==="regia";if(solo&&dove0===false&&!regia()){clearTimeout(attesa);sfuma()}if(S)dove0=solo}
+function cambiaDove(){const solo=S.musica!=="regia";salvaS({musica:solo?"regia":"tutti"});
+ if(suono&&!solo&&suono.d===dev){suono.id=rid(8);suono.solo=false;sentiti.add(suono.id);Rete.manda("m",{...suono})}else if(suono)suono.solo=solo}
 const inTempo=()=>!!suono&&S?.turn?.id===suono.t&&(suono.l<0?S.phase==="cast"||Delitto.intro():S.phase==="air"&&punto().l===suono.l);
 function fermaMusica(){if(suono&&!inTempo()&&Date.now()>suono.at+(scarto[suono.d]??0)-200){suono=null;sfuma()}}
 function musica(n,id,l){if(ultimoSuono===id)return;ultimoSuono=id;setTimeout(()=>suona(n,l))} // fuori dal disegno della schermata
@@ -300,18 +305,33 @@ function giraNome(i){
  const f=setInterval(()=>{if(!el.isConnected)return clearInterval(f);if(++k>13||FERMO){clearInterval(f);const n=S.turn.cast[i].n;el.innerHTML=esc(n)+av(n,"m");el.parentNode.classList.add("on");navigator.vibrate?.(60);return}const n=g[k%g.length]?.n||"…";el.innerHTML=esc(n)+av(n,"m")},85);
 }
 
-// il testo riempie lo schermo: il carattere più grande che ci sta, mai sotto i 18px
+// lo spazio che si vede davvero: su iPhone le barre del browser coprono una parte della pagina e cambiano altezza.
+// --vh e --vt: altezza e inizio della parte visibile. --vb: quanto è coperto in basso. --hb: altezza della barra dei bottoni
+function misura(){const v=window.visualViewport,st=document.documentElement.style;if(v&&v.scale>1.01)return;
+ const h=v?v.height:innerHeight,t=v?Math.max(0,v.offsetTop):0,scrive=/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+ st.setProperty("--vh",h+"px");st.setProperty("--vt",t+"px");st.setProperty("--vb",(scrive?0:Math.max(0,Math.min(160,innerHeight-h-t)))+"px");adatta(false)}
+// il testo riempie lo schermo: il carattere più grande che ci sta. Se è lungo si stringono prima testata e bottoni,
+// poi il carattere. Il bottone sta fuori dal testo, quindi resta sempre visibile
 let tLetto=0;
-function adatta(nuovo=true){const c=$("testo");if(!c)return;const p=c.firstElementChild;let a=18,b=68;
- while(b-a>1){const m=(a+b)>>1;p.style.fontSize=m+"px";if(p.offsetHeight<=c.clientHeight-(parseFloat(getComputedStyle(c).paddingTop)*2+2)&&p.scrollWidth<=p.clientWidth)a=m;else b=m}
- p.style.fontSize=a+"px";if(nuovo===true)tLetto=Date.now()}
+function adatta(nuovo=true){const c=$("testo"),sei=document.querySelector(".chisei");
+ if(c){const p=c.firstElementChild,l=c.closest(".leggi");
+  const prova=min=>{let a=min,b=68;const sta=m=>{p.style.fontSize=m+"px";return p.offsetHeight<=c.clientHeight-(parseFloat(getComputedStyle(c).paddingTop)*2+2)&&p.scrollWidth<=p.clientWidth};
+   const ok=sta(a);while(b-a>1){const m=(a+b)>>1;if(sta(m))a=m;else b=m}p.style.fontSize=a+"px";return ok};
+  l.classList.remove("stretto");if(!prova(22)){l.classList.add("stretto");prova(15)}
+  if(nuovo===true)tLetto=Date.now()}
+ if(sei){const h=sei.querySelector("h1"),l=sei.closest(".leggi");h.style.fontSize="";l.classList.remove("stretto");
+  const sta=m=>{sei.style.fontSize=m/10+"px";return sei.scrollHeight<=sei.clientHeight};
+  if(!sta(85))l.classList.add("stretto");let a=62,b=150;while(b-a>1){const m=(a+b)>>1;if(sta(m))a=m;else b=m}sta(a);
+  for(let f=parseFloat(getComputedStyle(h).fontSize);h.scrollWidth>h.clientWidth&&f>20;)h.style.fontSize=(f-=2)+"px"}}
 // tocca a te: il telefono vibra; dove il browser non lo permette (iPhone) lo schermo lampeggia due volte
 let avvisato="";
 function avvisa(B,l,chi){const id=S.turn.id+l;if(avvisato===id)return;avvisato=id;
  if(l&&S.turn.cast[B[l-1].r]?.pid===chi.pid)return; // ha appena letto la stessa persona
  if(navigator.vibrate&&!/iPhone|iPad/.test(navigator.userAgent)){navigator.vibrate([300,120,300]);return}
  const d=document.createElement("div");d.className="lampo";document.body.append(d);setTimeout(()=>d.remove(),1300)}
-addEventListener("resize",()=>adatta(false));
+addEventListener("resize",misura);if(window.visualViewport)for(const e of ["resize","scroll"])visualViewport.addEventListener(e,misura);
+document.addEventListener("focusout",()=>setTimeout(misura,300));
+if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty("--hb",$("bar").offsetHeight+"px")).observe($("bar"));misura();
 function coriandoli(){if(FERMO)return;const d=document.createElement("div");d.className="cor";d.innerHTML=Array.from({length:44},(_,i)=>`<i style="left:${Math.random()*100}%;background:${["#2997ff","#5e5ce6","#ffd60a","#f5f5f7"][i%4]};animation-delay:${Math.random()*.7}s;animation-duration:${2.2+Math.random()*1.6}s"></i>`).join("");document.body.append(d);setTimeout(()=>d.remove(),4800)}
 
 // ---------- schermate ----------
@@ -378,7 +398,7 @@ function vista(){
   if(b&&nuova>=0){
    const c=t.cast[nuova],st=notizia(c.g??k),q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
    const altre=t.cast.some((x,i)=>i!==nuova&&attivo(i,k)&&mie.has(x.pid)&&!viste().includes(kScheda(i,k)));
-   return{k:"sei"+t.id+k+nuova+altre+tocca+R,leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
+   return{k:"sei"+t.id+k+nuova+altre+tocca+R,dopo:()=>adatta(false),leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
   // nel TG ogni notizia può avere la sua musica, sulla prima battuta
   if(R&&t.tipo==="tg"&&b&&t.segs[b.k]&&B[l-1]?.k!==b.k)musica(st.rubrica.toLowerCase(),t.id+b.k,l);
   if(tocca)avvisa(B,l,chi);
@@ -417,11 +437,11 @@ function vista(){
  }
  if(S.phase==="vote"){
   const {chi}=conta(),vv=votanti(),da=miei().find(p=>vv.some(v=>v.id===p.id)&&!chi.has(p.id)&&!(io.v?.t===t.id&&io.v.v[p.id]));
-  let x;
+  let x,mioB="";
   if(da){const vv=voci().filter(([c])=>vota(da.id,c));const mio=voti[da.id]||{};
-   x=`<p class="kick">${miei().length>1?"Adesso vota "+esc(da.n)+", poi passate il telefono":"Il pubblico vota"}</p><h1>Com'è andata?</h1><p class="lead" style="margin-top:6px">Le stelle sono segrete. I commenti no: si leggono a tutti alla premiazione, con la tua firma.</p>${vv.map(([c,i])=>`<div class="card"><div class="fila">${av(c.n,"m")}<div><h2>${esc(c.n)}</h2><p class="unit">${esc(c.r)}${dove(c,i)?" · "+esc(dove(c,i)):""}</p></div></div><div class="stars">${[1,2,3,4,5].map(n=>`<button data-a="stella" data-p="${esc(da.id)}" data-i="${i}" data-n="${n}" class="${(mio[i]||0)>=n?"y":""}" aria-label="${n} stelle su 5 a ${esc(c.n)}" aria-pressed="${mio[i]===n}">★</button>`).join("")}</div><input class="nota" id="nota${i}" data-p="${esc(da.id)}" data-i="${i}" maxlength="140" enterkeyhint="done" autocomplete="off" aria-label="Commento per ${esc(c.n)}, facoltativo" placeholder="Commento (facoltativo)" value="${esc(note[da.id]?.[i]||"")}"></div>`).join("")}<button class="big" style="margin-top:18px" data-a="invia" data-p="${esc(da.id)}" ${vv.every(([,i])=>mio[i])?"":"disabled"}>Invia il voto</button>`}
+   x=`<p class="kick">${miei().length>1?"Adesso vota "+esc(da.n)+", poi passate il telefono":"Il pubblico vota"}</p><h1>Com'è andata?</h1><p class="lead" style="margin-top:6px">Le stelle sono segrete. I commenti no: si leggono a tutti alla premiazione, con la tua firma.</p>${vv.map(([c,i])=>`<div class="card"><div class="fila">${av(c.n,"m")}<div><h2>${esc(c.n)}</h2><p class="unit">${esc(c.r)}${dove(c,i)?" · "+esc(dove(c,i)):""}</p></div></div><div class="stars">${[1,2,3,4,5].map(n=>`<button data-a="stella" data-p="${esc(da.id)}" data-i="${i}" data-n="${n}" class="${(mio[i]||0)>=n?"y":""}" aria-label="${n} stelle su 5 a ${esc(c.n)}" aria-pressed="${mio[i]===n}">★</button>`).join("")}</div><input class="nota" id="nota${i}" data-p="${esc(da.id)}" data-i="${i}" maxlength="140" enterkeyhint="done" autocomplete="off" aria-label="Commento per ${esc(c.n)}, facoltativo" placeholder="Commento (facoltativo)" value="${esc(note[da.id]?.[i]||"")}"></div>`).join("")}`;mioB=`<button class="big" data-a="invia" data-p="${esc(da.id)}" ${vv.every(([,i])=>mio[i])?"":"disabled"}>Invia il voto</button>`}
   else x=`<div class="gbadge">⭐️</div><h1>${miei().some(p=>vv.some(v=>v.id===p.id))?"Voto inviato":"Ti stanno votando"}</h1><p class="lead">Aspettiamo gli altri.</p>`;
-  return{k:"vote"+t.id+(da?da.id:"ok")+R,tieni:true,live:{cnt:!vv.length&&!chi.size?"Nessun voto da aspettare.":`${chi.size} di ${new Set([...chi,...vv.map(q=>q.id)]).size} hanno votato`},bar:R?`<div><button class="big ${vv.some(q=>!chi.has(q.id))?"sec":""}" data-a="chiudi" id="chiudi">Mostra i voti</button></div>`:"",h:schermo(x+`<p class="lead" id="cnt"></p>`,!!da)}
+  return{k:"vote"+t.id+(da?da.id:"ok")+R,tieni:true,mio:mioB,live:{cnt:!vv.length&&!chi.size?"Nessun voto da aspettare.":`${chi.size} di ${new Set([...chi,...vv.map(q=>q.id)]).size} hanno votato`},bar:R?`<div><button class="big ${vv.some(q=>!chi.has(q.id))?"sec":""}" data-a="chiudi" id="chiudi">Mostra i voti</button></div>`:"",h:schermo(x+`<p class="lead" id="cnt"></p>`,!!da)}
  }
  if(S.phase==="results"){
   const h=(S.hist||[]).find(q=>q.id===t.id)||{cast:[]};const top=Math.max(...h.cast.map(c=>c.m));
@@ -432,13 +452,14 @@ function vista(){
 }
 let kPrima=null,barPrima=null;
 function disegna(){
- Delitto.passaggio();const v=vista();if(S?.turn?.v&&["cast","air"].includes(S.phase))v.k+="v"+S.turn.v;fermaMusica();
+ Delitto.passaggio();const v=vista();if(S?.turn?.v&&["cast","air"].includes(S.phase))v.k+="v"+S.turn.v;fermaMusica();doveSuona();
  if(v.k!==kPrima){const y=scrollY,stesso=v.tieni&&String(kPrima).slice(0,12)===v.k.slice(0,12);kPrima=v.k;$("app").innerHTML=v.h;scrollTo(0,stesso?y:0);v.dopo&&v.dopo()}
  for(const i in v.live||{}){const e=$(i);if(e)e.textContent=v.live[i]}
  $("app").classList.toggle("pieno",!!v.leggi);const mr=!!(!v.leggi&&entrato&&regia()&&miei().length&&v.k!=="num");$("hm").hidden=!mr;document.body.classList.toggle("reg",mr);
  const rm=regiaMuta()&&miei().length>0;if(rm===$("via").hidden){$("via").hidden=!rm;$("via").innerHTML=rm?`<button data-a="subentra">La regia non risponde. Prendila tu</button>`:"";document.body.classList.toggle("avviso",rm)}
  Dj.segui(Quiz.brano());
- const b=v.bar||"";if(b!==barPrima){barPrima=b;$("bar").innerHTML=b;$("bar").hidden=!b;document.body.classList.toggle("hasbar",!!b)}
+ const b=(v.mio?`<div>${v.mio}</div>`:"")+(v.bar||""); // sopra il bottone di chi gioca, sotto i comandi della regia
+ if(b!==barPrima){barPrima=b;$("bar").innerHTML=b;$("bar").hidden=!b;document.body.classList.toggle("hasbar",!!b)}
 }
 
 // ---------- pannelli ----------
@@ -518,7 +539,7 @@ const A={
  subentra:b=>{if(chiedi(b,"Tocca ancora per prendere la regia"))return;prendiRegia()},
  vai:()=>vai(),scegli,tipo:b=>{const t=b.dataset.v,l=temi(t);if(l.length>1&&b.dataset.t==null)return scegliTema(t,l);$("sheet").close();vai(t,b.dataset.t)},modo:b=>salvaS({modo:b.dataset.v}),
  annulla:()=>salvaS({phase:"lobby"}),onda:()=>salvaS({phase:"air"}),sigla:()=>{$("sheet").close();if(!suono)suona(S.turn.tipo,S.phase==="cast"?-1:punto().l);else zitti()},attacca:()=>zitti(),
- dovesuona:()=>{salvaS({musica:S.musica==="regia"?"tutti":"regia"});menuRegia()},
+ dovesuona:()=>{cambiaDove();menuRegia()},
  visto:b=>{vMem={t:S.turn.id,l:[...viste(),b.dataset.v]};LS.set("viste",vMem);tLetto=Date.now();disegna()},
  leggoio:b=>{sost={t:S.turn.id,p:[...(sost.t===S.turn.id?sost.p:[]),b.dataset.p]};disegna()},
  letto:b=>{if(Date.now()-tLetto>350)muovi(+b.dataset.l,1)}, // un doppio tocco non salta la battuta dopo
