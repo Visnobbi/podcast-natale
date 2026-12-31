@@ -91,7 +91,7 @@ dialog.sheet[open]{display:flex;flex-direction:column;animation:up .25s ease-out
 @keyframes cade{to{transform:translateY(110vh) rotate(700deg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .leggi{position:fixed;left:0;right:0;top:var(--vt,0px);height:100vh;height:var(--vh,100dvh);z-index:12;background:#000;display:flex;flex-direction:column;--c:#0a63c9}
-.leggi.c1{--c:#7436c9}.leggi.c2{--c:#a84300}.leggi.c3{--c:#0a7046}.leggi.c4{--c:#ad1f66}
+.leggi.c1{--c:#7436c9}.leggi.c2{--c:#a84300}.leggi.c3{--c:#0a7046}.leggi.c4{--c:#ad1f66}.leggi.c5{--c:#7d5a00}.leggi.c6{--c:#4a5568}
 .leggi header,.leggi footer{flex:none}
 .leggi header{background:var(--c);color:#fff;display:flex;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top,0px) + 14px) 20px 14px}
 .leggi header p{font-size:16px;font-weight:600;line-height:1.2}.leggi header h1{font-size:32px;line-height:1.08}.leggi header small{display:block;font-size:16px;line-height:1.25;margin-top:2px}

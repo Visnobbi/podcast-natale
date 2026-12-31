@@ -219,7 +219,8 @@ function vai(tipo,tema){
  salvaS({phase:"cast",played,used:[...base],turn:{id:rid(8),ts:Date.now(),caso,tipo,segs,cast,conta:true,...(tipo==="tg"&&storie("sigla").length?{sigla:pesca("sigla")}:{}),...(tipo==="trailer"?{quanti:new Set(cast.map(c=>c.pid)).size}:{})}});nuovoTurno();disegna();
 }
 function battute(){const t=S.turn,o=[],tg=t.tipo==="tg",g=tg&&STORIE[t.sigla];
- const metti=(righe,k)=>{for(const [r,x] of righe)o.push({k,r:tg?postoTg(r,k):r,x})};
+ // un turno iniziato prima di un aggiornamento può avere meno personaggi del copione nuovo: le loro battute si saltano
+ const metti=(righe,k)=>{for(const [r,x] of righe)if(tg||t.cast[r])o.push({k,r:tg?postoTg(r,k):r,x})};
  // il TG si apre con i titoli delle notizie estratte, letti a turno dai due conduttori
  if(g){metti(g.apertura,-1);let c=1-(g.apertura.at(-1)?.[0]||0);for(const id of t.segs){const s=STORIE[id];if(s?.lancio){o.push({k:-1,r:postoTg(c,-1),x:s.lancio,capo:["I titoli · "+s.rubrica,s.titolo]});c=1-c}}}
  t.segs.forEach((id,k)=>{const s=STORIE[id];if(s)metti(s.righe,k)});
@@ -294,7 +295,7 @@ function nuovoTurno(){
  const t=S?.turn;if(!t||t.id===visto)return;visto=t.id;bozza={};voti={};stelle=null;note={};
  if(S.phase!=="cast"||!entrato){anim=null;return}
  clearTimeout(nuovoTurno.t);
- const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(filmato(t)?[]:lungo()?conduttori():t.cast).map((c,i)=>["nome"+i,1900])];let k=0;
+ const passi=[...(t.caso?[["spin",FERMO?300:5600]]:[]),["ruoli",2600],...(filmato(t)?[]:lungo()?conduttori():t.cast).map((c,i,l)=>["nome"+i,Math.max(1300,Math.min(1900,9500/l.length))])];let k=0;
  const avanti=()=>{if(k>=passi.length||S.turn?.id!==t.id){anim=null;disegna();return}const [n,ms]=passi[k++];anim={t:t.id,n};disegna();nuovoTurno.t=setTimeout(avanti,ms)};avanti();
 }
 function giraRullo(){
@@ -401,7 +402,7 @@ function vista(){
   if(b&&nuova>=0){
    const c=t.cast[nuova],st=notizia(c.g??k),q=parte(c,nuova,st),sch=st.personaggi[ruoloDi(nuova)]?.scheda||(q.chi?q.chi[0].toUpperCase()+q.chi.slice(1)+".":"");
    const altre=t.cast.some((x,i)=>i!==nuova&&attivo(i,k)&&mie.has(x.pid)&&!viste().includes(kScheda(i,k)));
-   return{k:"sei"+t.id+k+nuova+altre+tocca+R,dopo:()=>adatta(false),leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%5}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
+   return{k:"sei"+t.id+k+nuova+altre+tocca+R,dopo:()=>adatta(false),leggi:true,h:`<div class="leggi sei c${ruoloDi(nuova)%7}"><div class="chisei">${av(c.n,"xl")}<p>${esc(c.n)}, tu sei…</p><h1>${esc(q.r)}</h1>${st.personaggi[ruoloDi(nuova)]?.scheda&&q.chi?`<h2>${esc(q.chi)}</h2>`:""}<div class="scheda">${esc(sch)}</div></div><footer>${tocca&&!altre?`<p class="ora">Tocca a te: ti stanno aspettando</p>`:""}<button class="big ok" data-a="visto" data-v="${esc(kScheda(nuova,k))}">${altre?"Il prossimo personaggio":tocca?"Leggi la tua battuta":"Ho capito"}</button>${R?`<div class="reg2"><span></span><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
   // nel TG ogni notizia può avere la sua musica, sulla prima battuta
   if(R&&t.tipo==="tg"&&b&&t.segs[b.k]&&B[l-1]?.k!==b.k)musica(st.rubrica.toLowerCase(),t.id+b.k,l);
   if(tocca)avvisa(B,l,chi);
@@ -414,7 +415,7 @@ function vista(){
    return{k:"trailer"+t.id+R+mie.size,tieni:true,bar:R?`<div><button class="big" data-a="voto">Girato! Si vota</button></div>`:"",h:schermo(h,1)}}
   if(tocca){
    const q=parte(chi,b.r,st);
-   return{k:"leggi"+t.id+l+R+posto+!!(suono&&suono.l===l),dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%5}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&ruoloDi(b.r)<2?`<div class="titolo"><small>${esc(b.capo?.[0]||st.rubrica)}</small><b>${esc(b.capo?.[1]||st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div>${suono&&suono.l===l?`<button class="big ok" data-a="attacca">Ferma la musica e leggo</button>`:`<button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>`}${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
+   return{k:"leggi"+t.id+l+R+posto+!!(suono&&suono.l===l),dopo:adatta,leggi:true,h:`<div class="leggi script c${ruoloDi(b.r)%7}"><header>${libero?"":av(chi.n,"m")}<div><p>${libero?"Posto libero, leggi tu":posto?"Leggi tu al posto di "+esc(chi.n):esc(chi.n)+", tocca a te"}</p><h1>${esc(q.r)}</h1>${q.chi?`<small>${esc(q.chi)}</small>`:""}</div></header>${t.tipo==="tg"&&ruoloDi(b.r)<2?`<div class="titolo"><small>${esc(b.capo?.[0]||st.rubrica)}</small><b>${esc(b.capo?.[1]||st.titolo)}</b></div>`:""}<div class="testo" id="testo"><p>${esc(b.x)}</p></div><footer><div class="vprog"><i style="width:${100*l/B.length}%"></i></div>${suono&&suono.l===l?`<button class="big ok" data-a="attacca">Ferma la musica e leggo</button>`:`<button class="big ok" data-a="letto" data-l="${l}">Ho letto, avanti</button>`}${R?`<div class="reg2"><button class="plain" data-a="indietro" data-l="${l}" ${l?"":"disabled"}>Indietro</button><button class="plain" data-a="regiaMenu">Regia</button></div>`:""}</footer></div>`}}
   let h=`<p class="kick">${esc(T.nome)}${st.rubrica?" · "+esc(st.rubrica):""}</p><h1>${esc(st.titolo)}</h1>`;
   let x="",live={};
   if(b){if(via)x=`<div class="card"><h2>Il telefono di ${esc(chi.n)} non risponde</h2><p class="next">Puoi leggere tu le sue battute. Quando torna, riprende da sé.</p></div>`;x+=`<div class="card"><h2 class="fila">${av(chi.n,"m")}${libero?esc(parte(chi,b.r,st).r)+": legge la regia":esc(chi.n)+(t.cast.filter(c=>c.pid===chi.pid).length>1?" fa "+esc(parte(chi,b.r,st).r):" ha la parola")}</h2>`;
